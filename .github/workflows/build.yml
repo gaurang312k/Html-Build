@@ -1,0 +1,392 @@
+name: Build APK
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the HTML file
+        run: |
+          f=$(ls *.html | head -n 1)
+          test -n "$f" || { echo "Upload your .html file to the repo first"; exit 1; }
+          echo "Using $f"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: Create project files
+        run: |
+          cat > settings.gradle.kts <<'EOF'
+          pluginManagement {
+          repositories {
+          google()
+          maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+          mavenCentral()
+          gradlePluginPortal()
+          }
+          }
+          dependencyResolutionManagement {
+          repositories {
+          google()
+          maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+          mavenCentral()
+          }
+          }
+          rootProject.name = "NesHdStudio"
+          include(":app")
+          EOF
+          cat > build.gradle.kts <<'EOF'
+          plugins {
+          id("com.android.application") version "8.5.2" apply false
+          }
+          EOF
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2048m
+          EOF
+          mkdir -p app
+          cat > app/build.gradle.kts <<'EOF'
+          plugins {
+          id("com.android.application")
+          }
+          android {
+          namespace = "com.gaurang.neshd"
+          compileSdk = 34
+          defaultConfig {
+          applicationId = "com.gaurang.neshd"
+          minSdk = 29
+          targetSdk = 34
+          versionCode = 1
+          versionName = "1.0"
+          }
+          signingConfigs {
+          getByName("debug") {
+          storeFile = rootProject.file("debug.keystore")
+          storePassword = "android"
+          keyAlias = "androiddebugkey"
+          keyPassword = "android"
+          }
+          }
+          compileOptions {
+          sourceCompatibility = JavaVersion.VERSION_17
+          targetCompatibility = JavaVersion.VERSION_17
+          }
+          }
+          EOF
+          mkdir -p app/src/main
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+          <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+          <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+          <application
+          android:label="NES HD Studio"
+          android:icon="@drawable/ic_launcher"
+          android:theme="@style/AppTheme"
+          android:hardwareAccelerated="true"
+          android:allowBackup="false">
+          <activity
+          android:name=".MainActivity"
+          android:exported="true"
+          android:screenOrientation="fullSensor"
+          android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation|screenLayout|smallestScreenSize|uiMode">
+          <intent-filter>
+          <action android:name="android.intent.action.MAIN" />
+          <category android:name="android.intent.category.LAUNCHER" />
+          </intent-filter>
+          </activity>
+          </application>
+          </manifest>
+          EOF
+          mkdir -p app/src/main/res/values
+          cat > app/src/main/res/values/styles.xml <<'EOF'
+          <resources>
+          <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+          <item name="android:windowBackground">@android:color/black</item>
+          <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+          </style>
+          </resources>
+          EOF
+          mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/ic_launcher.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+          android:width="108dp" android:height="108dp"
+          android:viewportWidth="108" android:viewportHeight="108">
+          <path android:fillColor="#0B1020" android:pathData="M0,0h108v108h-108z" />
+          <path android:fillColor="#EF4444" android:pathData="M20,47h28v14h-28z" />
+          <path android:fillColor="#EF4444" android:pathData="M27,40h14v28h-14z" />
+          <path android:fillColor="#F59E0B" android:pathData="M60,62a8,8 0 1,0 16,0a8,8 0 1,0 -16,0z" />
+          <path android:fillColor="#EF4444" android:pathData="M76,50a8,8 0 1,0 16,0a8,8 0 1,0 -16,0z" />
+          </vector>
+          EOF
+          mkdir -p app/src/main/java/com/gaurang/neshd
+          cat > app/src/main/java/com/gaurang/neshd/MainActivity.java <<'EOF'
+          package com.gaurang.neshd;
+          import android.app.Activity;
+          import android.content.ClipData;
+          import android.content.ContentValues;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.os.Environment;
+          import android.provider.MediaStore;
+          import android.util.Base64;
+          import android.view.View;
+          import android.view.WindowManager;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.ValueCallback;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebResourceResponse;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.widget.FrameLayout;
+          import android.widget.Toast;
+          import java.io.InputStream;
+          import java.io.OutputStream;
+          public class MainActivity extends Activity {
+          private static final int PICK = 1;
+          private static final String HOST = "app.local";
+          private static final String HOOK =
+          "(function(){if(window.__hooked)return;window.__hooked=true;"
+          + "document.addEventListener('click',function(e){"
+          + "var a=e.target&&e.target.closest?e.target.closest('a[download]'):null;"
+          + "if(!a||!a.href||a.href.indexOf('blob:')!==0)return;"
+          + "e.preventDefault();e.stopPropagation();"
+          + "var name=a.download||'download';"
+          + "fetch(a.href).then(function(r){return r.blob();}).then(function(b){"
+          + "var fr=new FileReader();"
+          + "fr.onloadend=function(){AndroidBridge.save(name,b.type||'application/octet-stream',fr.result);};"
+          + "fr.readAsDataURL(b);"
+          + "}).catch(function(err){AndroidBridge.fail(String(err));});"
+          + "},true);})();";
+          private WebView web;
+          private FrameLayout root;
+          private View customView;
+          private WebChromeClient.CustomViewCallback customCb;
+          private ValueCallback<Uri[]> filePathCb;
+          private WebChromeClient chrome;
+          @Override
+          protected void onCreate(Bundle savedInstanceState) {
+          super.onCreate(savedInstanceState);
+          getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+          root = new FrameLayout(this);
+          web = new WebView(this);
+          root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+          setContentView(root);
+          WebSettings s = web.getSettings();
+          s.setJavaScriptEnabled(true);
+          s.setDomStorageEnabled(true);
+          s.setMediaPlaybackRequiresUserGesture(false);
+          s.setAllowFileAccess(false);
+          s.setSupportZoom(false);
+          s.setBuiltInZoomControls(false);
+          s.setTextZoom(100);
+          web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+          web.setBackgroundColor(0xFF070A11);
+          web.addJavascriptInterface(new Bridge(), "AndroidBridge");
+          web.setWebViewClient(new WebViewClient() {
+          @Override
+          public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
+          Uri u = req.getUrl();
+          if (HOST.equals(u.getHost())) {
+          String path = u.getPath();
+          if (path == null || path.equals("/")) path = "/index.html";
+          try {
+          InputStream in = getAssets().open(path.substring(1));
+          return new WebResourceResponse(mimeFor(path), "utf-8", in);
+          } catch (Exception e) {
+          return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, null);
+          }
+          }
+          return super.shouldInterceptRequest(v, req);
+          }
+          @Override
+          public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
+          return !HOST.equals(req.getUrl().getHost());
+          }
+          @Override
+          public void onPageFinished(WebView v, String url) {
+          v.evaluateJavascript(HOOK, null);
+          }
+          });
+          chrome = new WebChromeClient() {
+          @Override
+          public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
+          if (filePathCb != null) filePathCb.onReceiveValue(null);
+          filePathCb = cb;
+          Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+          i.addCategory(Intent.CATEGORY_OPENABLE);
+          i.setType("*/*");
+          try {
+          startActivityForResult(Intent.createChooser(i, "Select ROM (.nes or .zip)"), PICK);
+          } catch (Exception e) {
+          filePathCb = null;
+          cb.onReceiveValue(null);
+          return false;
+          }
+          return true;
+          }
+          @Override
+          public void onShowCustomView(View v, CustomViewCallback cb) {
+          if (customView != null) { cb.onCustomViewHidden(); return; }
+          customView = v;
+          customCb = cb;
+          root.addView(v, new FrameLayout.LayoutParams(-1, -1));
+          web.setVisibility(View.GONE);
+          }
+          @Override
+          public void onHideCustomView() {
+          if (customView == null) return;
+          root.removeView(customView);
+          customView = null;
+          web.setVisibility(View.VISIBLE);
+          if (customCb != null) { customCb.onCustomViewHidden(); customCb = null; }
+          }
+          };
+          web.setWebChromeClient(chrome);
+          web.loadUrl("https://" + HOST + "/index.html");
+          web.requestFocus();
+          }
+          private static String mimeFor(String path) {
+          String p = path.toLowerCase();
+          if (p.endsWith(".html")) return "text/html";
+          if (p.endsWith(".js")) return "application/javascript";
+          if (p.endsWith(".css")) return "text/css";
+          if (p.endsWith(".json")) return "application/json";
+          if (p.endsWith(".png")) return "image/png";
+          if (p.endsWith(".svg")) return "image/svg+xml";
+          return "application/octet-stream";
+          }
+          @Override
+          protected void onActivityResult(int code, int result, Intent data) {
+          if (code != PICK) { super.onActivityResult(code, result, data); return; }
+          Uri[] res = null;
+          if (result == RESULT_OK && data != null) {
+          ClipData clip = data.getClipData();
+          if (clip != null) {
+          res = new Uri[clip.getItemCount()];
+          for (int i = 0; i < res.length; i++) res[i] = clip.getItemAt(i).getUri();
+          } else if (data.getData() != null) {
+          res = new Uri[]{data.getData()};
+          }
+          }
+          if (filePathCb != null) { filePathCb.onReceiveValue(res); filePathCb = null; }
+          }
+          private void toast(final String msg) {
+          runOnUiThread(new Runnable() {
+          @Override public void run() { Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show(); }
+          });
+          }
+          private class Bridge {
+          @JavascriptInterface
+          public void save(String name, String mime, String dataUrl) {
+          try {
+          int c = dataUrl.indexOf(',');
+          byte[] data = Base64.decode(dataUrl.substring(c + 1), Base64.DEFAULT);
+          String m = mime.split(";")[0].trim();
+          ContentValues v = new ContentValues();
+          v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+          v.put(MediaStore.Downloads.MIME_TYPE, m);
+          v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+          Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+          OutputStream os = getContentResolver().openOutputStream(uri);
+          os.write(data);
+          os.close();
+          toast("Saved to Downloads: " + name);
+          } catch (Exception e) {
+          toast("Save failed: " + e.getMessage());
+          }
+          }
+          @JavascriptInterface
+          public void fail(String msg) { toast("Download failed: " + msg); }
+          }
+          @Override
+          public void onWindowFocusChanged(boolean hasFocus) {
+          super.onWindowFocusChanged(hasFocus);
+          if (hasFocus) {
+          getWindow().getDecorView().setSystemUiVisibility(
+          View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+          | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+          | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+          }
+          }
+          @Override
+          public void onBackPressed() {
+          if (customView != null) chrome.onHideCustomView();
+          else super.onBackPressed();
+          }
+          @Override protected void onPause() { web.onPause(); super.onPause(); }
+          @Override protected void onResume() { super.onResume(); web.onResume(); }
+          @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+          }
+          EOF
+          mkdir -p app/src/main/assets
+          cp "$(ls *.html | head -n 1)" app/src/main/assets/index.html
+      - name: Restore signing key
+        run: |
+          base64 -d > debug.keystore <<'EOF'
+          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
+          EOF
+      - name: Build APK
+        run: |
+          for i in 1 2 3; do
+            gradle assembleDebug --no-daemon && exit 0
+            echo "Build failed, retrying in 60 seconds (attempt $i of 3)"
+            sleep 60
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NES-HD-Studio-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
