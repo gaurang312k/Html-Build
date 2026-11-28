@@ -1,0 +1,2300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#070a11">
+<title>NES HD Studio &amp; Converter</title>
+<style>
+:root{
+  --bg:#070a11;
+  --panel:rgba(15,21,34,.88);
+  --border:rgba(255,255,255,.14);
+  --accent:#ef4444;
+  --gold:#f59e0b;
+  --emerald:#10b981;
+  --text:#f3f6fc;
+  --muted:#94a3b8;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{
+  margin:0;padding:0;width:100vw;height:100vh;height:100dvh;
+  background:var(--bg);color:var(--text);
+  font-family:'Inter',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  overflow:hidden;overscroll-behavior:none;
+  user-select:none;-webkit-user-select:none;
+}
+#app{
+  position:fixed;inset:0;display:flex;flex-direction:column;
+  width:100%;height:100%;
+  padding-top:env(safe-area-inset-top);
+  padding-right:env(safe-area-inset-right);
+  padding-bottom:env(safe-area-inset-bottom);
+  padding-left:env(safe-area-inset-left);
+  background:radial-gradient(circle at 50% 0%,#151d30 0%,#070a11 70%);
+}
+body.immersive-full #toolbar{display:none}
+
+/* Compact Top Console HUD Bar */
+#toolbar{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:6px 10px;background:rgba(9,13,22,.92);
+  border-bottom:1px solid var(--border);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  z-index:20;flex-shrink:0;overflow-x:auto;scrollbar-width:none;
+  touch-action:pan-x manipulation;
+}
+#toolbar::-webkit-scrollbar{display:none}
+.tb-group{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.brand{
+  display:flex;align-items:center;gap:7px;font-weight:900;font-size:13px;
+  letter-spacing:.05em;color:#fff;white-space:nowrap;
+}
+.brand-dot{
+  width:10px;height:10px;border-radius:50%;background:#ef4444;
+  box-shadow:0 0 10px #ef4444;transition:background .2s,box-shadow .2s;
+}
+.brand-dot.on{background:#22c55e;box-shadow:0 0 10px #22c55e}
+#rom-badge{
+  display:none;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);
+  font-size:11px;font-weight:700;color:#cbd5e1;max-width:270px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#rom-badge.visible{display:inline-flex}
+#rom-badge span.tag{
+  color:#fde047;font-family:ui-monospace,monospace;font-size:10px;
+}
+
+.btn,select.sel,.file-btn{
+  appearance:none;border:1px solid rgba(255,255,255,.18);
+  background:rgba(30,41,59,.82);color:#f8fafc;
+  border-radius:9px;padding:6px 10px;min-height:36px;
+  font:700 12px/1 system-ui,sans-serif;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  white-space:nowrap;touch-action:manipulation;
+  transition:background .12s,border-color .12s,transform .08s;
+}
+.btn:hover,select.sel:hover,.file-btn:hover{background:rgba(51,65,85,.94);border-color:rgba(255,255,255,.36)}
+.btn:active,.file-btn:active{transform:scale(.96)}
+.btn.primary,.file-btn.primary{background:linear-gradient(180deg,#ef4444,#b91c1c);border-color:#fca5a5}
+.btn.export-btn{background:linear-gradient(180deg,#10b981,#047857);border-color:#6ee7b7;color:#fff}
+.btn.gold{background:linear-gradient(180deg,#f59e0b,#b45309);border-color:#fde68a;color:#fff}
+.btn.active{background:rgba(245,158,11,.28);border-color:#fbbf24;color:#fde68a}
+.btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
+select.sel{
+  padding-right:22px;
+  background-image:linear-gradient(45deg,transparent 50%,#cbd5e1 50%),linear-gradient(135deg,#cbd5e1 50%,transparent 50%);
+  background-position:calc(100% - 11px) 50%,calc(100% - 6px) 50%;
+  background-size:5px 5px;background-repeat:no-repeat;
+}
+
+/* Unobstructed Native File Input Overlay */
+.file-btn{position:relative;overflow:hidden}
+.file-input-overlay{
+  position:absolute;inset:0;width:100%;height:100%;
+  opacity:0;cursor:pointer;z-index:10;font-size:0;
+  margin:0;padding:0;border:0;
+  -webkit-appearance:none;appearance:none;
+}
+
+/* Main Stage Area */
+#main-area{
+  position:relative;flex:1;min-height:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  overflow:hidden;
+}
+#screen-wrap{
+  position:relative;width:100%;height:100%;flex:1;min-height:0;
+  display:flex;align-items:center;justify-content:center;
+  background:#04060b;overflow:hidden;
+}
+canvas#display{
+  width:100%;height:100%;display:block;touch-action:none;
+}
+
+/* Floating Exit Immersive Fullscreen Pill */
+#exit-imm{
+  position:absolute;top:10px;right:10px;z-index:25;display:none;
+  padding:6px 12px;border-radius:999px;font-size:11px;font-weight:800;
+  background:rgba(15,23,42,.75);border:1px solid rgba(255,255,255,.25);color:#fff;
+  backdrop-filter:blur(8px);cursor:pointer;
+}
+body.immersive-full #exit-imm{display:inline-flex}
+
+/* One-Tap Audio Unlock Banner (for auto-booted exported HD HTML games) */
+#audio-banner{
+  position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:22;
+  display:none;align-items:center;gap:8px;padding:9px 18px;border-radius:999px;
+  background:linear-gradient(180deg,rgba(245,158,11,.94),rgba(180,83,9,.94));
+  border:1px solid #fde68a;color:#fff;font-size:13px;font-weight:800;
+  box-shadow:0 10px 28px rgba(0,0,0,.55);cursor:pointer;
+}
+#audio-banner.show{display:inline-flex}
+
+/* Standby / Launcher Overlay */
+#standby{
+  position:absolute;inset:0;z-index:12;
+  display:flex;align-items:center;justify-content:center;
+  padding:14px;overflow:auto;touch-action:pan-y manipulation;
+  background:radial-gradient(circle at 50% 32%,rgba(30,41,59,.62),rgba(6,9,16,.96));
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+}
+#standby[hidden]{display:none}
+.standby-card{
+  width:min(660px,100%);max-height:100%;overflow:auto;
+  background:rgba(13,19,33,.95);border:1px solid rgba(255,255,255,.16);
+  border-radius:20px;padding:clamp(16px,3vw,26px);text-align:center;
+  box-shadow:0 24px 64px rgba(0,0,0,.7);
+  touch-action:pan-y manipulation;
+}
+.standby-badge{
+  display:inline-block;padding:4px 12px;border-radius:999px;
+  background:rgba(16,185,129,.16);border:1px solid rgba(16,185,129,.45);
+  color:#6ee7b7;font-size:11px;font-weight:800;letter-spacing:.1em;
+  text-transform:uppercase;margin-bottom:8px;
+}
+.standby-card h1{
+  margin:0 0 8px;font-size:clamp(24px,4.5vw,38px);font-weight:950;
+  letter-spacing:-.03em;
+  background:linear-gradient(180deg,#ffffff 0%,#cbd5e1 100%);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.standby-card p{margin:6px auto;font-size:13.5px;line-height:1.5;color:#94a3b8;max-width:56ch}
+
+#drop-zone{
+  position:relative;overflow:hidden;
+  margin:14px 0 12px;padding:22px 16px;border-radius:16px;
+  border:2px dashed rgba(248,113,113,.65);
+  background:linear-gradient(180deg,rgba(239,68,68,.14),rgba(239,68,68,.06));
+  cursor:pointer;touch-action:manipulation;
+  transition:background .15s,border-color .15s,transform .12s;
+}
+#drop-zone:hover,#drop-zone.dragover{
+  background:rgba(239,68,68,.22);border-color:#fde047;transform:scale(1.01);
+}
+.drop-icon{font-size:34px;margin-bottom:6px;pointer-events:none}
+.drop-title{font-size:15px;font-weight:800;color:#fff;margin-bottom:4px;pointer-events:none}
+.drop-sub{font-size:12px;color:#cbd5e1;pointer-events:none}
+.launch-actions{
+  display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:10px 0 4px;
+}
+.launch-actions .file-btn,.launch-actions .btn{
+  padding:11px 18px;min-height:44px;font-size:13.5px;border-radius:12px;
+}
+.feature-grid{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));
+  gap:8px;margin-top:14px;text-align:left;
+}
+.feat{
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);
+  border-radius:12px;padding:9px 11px;font-size:11.5px;color:#cbd5e1;line-height:1.4;
+}
+.feat b{display:block;color:#fde047;font-size:11px;letter-spacing:.04em;margin-bottom:2px}
+
+/* Toast Notification */
+#toast{
+  position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:35;
+  background:rgba(15,23,42,.95);border:1px solid rgba(250,204,21,.55);
+  color:#fef08a;padding:7px 16px;border-radius:999px;
+  font-size:12px;font-weight:800;pointer-events:none;
+  opacity:0;transition:opacity .2s;max-width:92%;text-align:center;
+  box-shadow:0 8px 24px rgba(0,0,0,.55);
+}
+#toast.show{opacity:1}
+
+/* Pause Overlay */
+#pause-banner{
+  position:absolute;inset:0;z-index:9;
+  display:none;align-items:center;justify-content:center;
+  background:rgba(6,10,18,.64);backdrop-filter:blur(4px);
+}
+#pause-banner.show{display:flex}
+.pause-box{
+  background:rgba(15,23,42,.95);border:1px solid rgba(255,255,255,.22);
+  border-radius:16px;padding:20px 26px;text-align:center;
+  display:flex;flex-direction:column;gap:10px;align-items:center;
+}
+.pause-box h2{margin:0;font-size:22px;color:#fde047;letter-spacing:.08em}
+.pause-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+
+/* Virtual Touch Controls */
+#touch-controls{
+  display:none;width:100%;flex-shrink:0;z-index:15;
+  padding:10px 14px 12px;
+  background:linear-gradient(180deg,rgba(12,17,28,.94),rgba(7,10,17,.98));
+  border-top:1px solid var(--border);
+  touch-action:none;user-select:none;-webkit-user-select:none;
+}
+#touch-controls.visible{display:flex;flex-direction:column;gap:10px}
+.tc-main{display:flex;align-items:center;justify-content:space-between;width:100%;max-width:720px;margin:0 auto}
+.tc-bottom{display:flex;align-items:center;justify-content:center;gap:16px}
+
+#dpad-zone{
+  position:relative;width:138px;height:138px;border-radius:50%;
+  background:rgba(30,41,59,.48);border:1.5px solid rgba(255,255,255,.18);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  box-shadow:inset 0 2px 10px rgba(0,0,0,.45);
+  touch-action:none;flex-shrink:0;
+}
+.dpad-arm{
+  position:absolute;background:rgba(51,65,85,.74);
+  border:1px solid rgba(255,255,255,.2);pointer-events:none;
+}
+.dpad-h{left:12px;right:12px;top:46px;height:46px;border-radius:10px}
+.dpad-v{top:12px;bottom:12px;left:46px;width:46px;border-radius:10px}
+.dpad-center{
+  position:absolute;left:50%;top:50%;width:24px;height:24px;
+  transform:translate(-50%,-50%);border-radius:50%;
+  background:rgba(15,23,42,.65);border:1px solid rgba(255,255,255,.12);
+  pointer-events:none;
+}
+.dpad-ind{
+  position:absolute;font-size:15px;font-weight:900;color:rgba(255,255,255,.55);
+  pointer-events:none;transition:color .06s;
+}
+#ind-up{left:50%;top:18px;transform:translateX(-50%)}
+#ind-down{left:50%;bottom:18px;transform:translateX(-50%)}
+#ind-left{left:19px;top:50%;transform:translateY(-50%)}
+#ind-right{right:19px;top:50%;transform:translateY(-50%)}
+.dpad-ind.held{color:#fde047;text-shadow:0 0 8px #fde047}
+
+.ab-cluster{
+  display:grid;grid-template-columns:repeat(2,62px);grid-template-rows:repeat(2,56px);
+  gap:10px;align-items:center;justify-items:center;touch-action:none;
+}
+.tbtn{
+  appearance:none;border:1.5px solid rgba(255,255,255,.28);
+  background:rgba(30,41,59,.62);color:#fff;font-weight:900;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  box-shadow:0 5px 16px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.25);
+  touch-action:none;user-select:none;-webkit-user-select:none;
+  transition:transform .06s,filter .06s,border-color .06s;
+}
+.tbtn.round{width:60px;height:60px;border-radius:50%;font-size:18px}
+.tbtn.turbo{width:54px;height:42px;border-radius:14px;font-size:11px;background:rgba(180,83,9,.52);border-color:rgba(253,224,71,.48)}
+.tbtn.btn-b{background:rgba(220,38,38,.58);border-color:rgba(252,165,165,.65)}
+.tbtn.btn-a{background:rgba(220,38,38,.76);border-color:rgba(252,165,165,.84)}
+.tbtn.pill{
+  width:88px;height:30px;border-radius:999px;font-size:11px;letter-spacing:.1em;
+  background:rgba(51,65,85,.68);border-color:rgba(255,255,255,.25);
+}
+.tbtn.held{transform:scale(.92);filter:brightness(1.35);border-color:#fde047}
+
+/* Landscape Mobile Overlay Mode */
+@media (orientation:landscape) and (max-height:540px){
+  #toolbar{padding:4px 8px}
+  .btn,select.sel,.file-btn{min-height:30px;padding:4px 8px;font-size:11px}
+  #touch-controls.visible{
+    position:absolute;inset:0;top:auto;
+    background:transparent;border-top:none;pointer-events:none;
+    padding:6px 14px 8px;gap:2px;
+  }
+  #touch-controls.visible #dpad-zone,
+  #touch-controls.visible .ab-cluster,
+  #touch-controls.visible .tbtn.pill{pointer-events:auto;opacity:.76}
+  #dpad-zone{width:118px;height:118px}
+  .dpad-h{top:39px;height:40px}
+  .dpad-v{left:39px;width:40px}
+  .ab-cluster{grid-template-columns:repeat(2,54px);grid-template-rows:repeat(2,48px);gap:8px}
+  .tbtn.round{width:52px;height:52px;font-size:16px}
+  .tbtn.turbo{width:48px;height:36px;font-size:10px}
+  .tc-bottom{margin-top:-26px}
+}
+@media (max-width:640px){
+  .btn span.txt,.file-btn span.txt{display:none}
+  #rom-badge{max-width:130px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Compact Top Console HUD Bar -->
+  <header id="toolbar">
+    <div class="tb-group">
+      <div class="brand"><span class="brand-dot" id="pwr-led"></span>NES HD STUDIO</div>
+      <div id="rom-badge"><span id="rom-name">No ROM</span><span class="tag" id="rom-meta"></span></div>
+    </div>
+    <div class="tb-group">
+      <!-- Unobstructed direct file input overlay inside Load ROM button -->
+      <label class="file-btn primary" title="Load .nes or .zip ROM">
+        📂<span class="txt">Load ROM</span>
+        <input type="file" id="file-top" class="file-input-overlay" aria-label="Load NES or ZIP ROM">
+      </label>
+      <button class="btn export-btn" id="btn-export" disabled title="Export loaded game to Standalone HD HTML">✨<span class="txt">Export HD HTML</span></button>
+      <button class="btn" id="btn-reset" disabled title="Reset Console">↻<span class="txt">Reset</span></button>
+      <button class="btn" id="btn-pause" disabled title="Pause (P)">⏸<span class="txt">Pause</span></button>
+      <button class="btn" id="btn-ff" disabled title="Fast Forward 2x">⏩<span class="txt">2x</span></button>
+      <button class="btn" id="btn-eject" disabled title="Eject Cartridge">⏏</button>
+    </div>
+    <div class="tb-group">
+      <select class="sel" id="sel-slot" title="Save State Slot">
+        <option value="1">Slot 1</option>
+        <option value="2">Slot 2</option>
+        <option value="3">Slot 3</option>
+      </select>
+      <button class="btn" id="btn-save" disabled title="Save State">💾<span class="txt">Save</span></button>
+      <button class="btn" id="btn-restore" disabled title="Load State">📥<span class="txt">Load</span></button>
+      <select class="sel" id="sel-filter" title="GPU WebGL HD Filter">
+        <option value="xbr">xBR-HD</option>
+        <option value="bloom">HD Vibrant + Bloom</option>
+        <option value="scale2x">Scale2x HD</option>
+        <option value="crt">HD CRT Trinitron</option>
+        <option value="crisp">Pixel Crisp</option>
+      </select>
+      <select class="sel" id="sel-aspect" title="Aspect Ratio">
+        <option value="4:3">4:3</option>
+        <option value="16:9">16:9</option>
+        <option value="1:1">1:1</option>
+      </select>
+      <button class="btn" id="btn-audio" title="Mute / Unmute Sound">🔊</button>
+      <button class="btn" id="btn-touch" title="Toggle Touch Controls">🎮</button>
+      <button class="btn" id="btn-full" title="Fullscreen (F)">⛶</button>
+    </div>
+  </header>
+
+  <!-- Main Stage + Virtual Gamepad -->
+  <div id="main-area">
+    <div id="screen-wrap">
+      <canvas id="display" aria-label="NES HD WebGL Video Output"></canvas>
+      <button id="exit-imm" title="Exit Immersive View">✕ Exit Full</button>
+      <button id="audio-banner">🔊 Tap to Start Audio</button>
+      <div id="toast" role="status"></div>
+
+      <div id="pause-banner">
+        <div class="pause-box">
+          <h2>PAUSED</h2>
+          <div class="pause-actions">
+            <button class="btn primary" id="btn-resume">Resume Play ▶</button>
+            <button class="btn export-btn" id="btn-export-pause">✨ Export HD HTML</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Standby Welcome / Launcher Overlay -->
+      <div id="standby">
+        <div class="standby-card">
+          <div class="standby-badge">WEBGL xBR-HD UPSCALER · MULTICART EMULATOR · 1-CLICK HTML CONVERTER</div>
+          <h1>NES HD Studio &amp; Converter</h1>
+          <p>Play any <b>.NES</b> or <b>.ZIP</b> multicart (including <b>1200-in-1</b>) with real-time GPU <b>xBR-HD</b> pixel-art upscaling — then click <b>Export HD HTML</b> to bundle your game into a standalone single-file HD web app.</p>
+
+          <!-- Unobstructed Drop Card with Direct Transparent File Input Overlay -->
+          <div id="drop-zone">
+            <div class="drop-icon">🕹️</div>
+            <div class="drop-title">Tap here or drop <code>1200-in-1 (J) [p1].zip</code> / any <code>.nes</code> or <code>.zip</code></div>
+            <div class="drop-sub">100% local in-browser extraction · Android, iOS &amp; Desktop ready</div>
+            <input type="file" id="file-drop" class="file-input-overlay" aria-label="Select NES or ZIP ROM">
+          </div>
+
+          <div class="launch-actions">
+            <label class="file-btn primary">
+              📂 Select .NES / .ZIP ROM
+              <input type="file" id="file-hero" class="file-input-overlay" aria-label="Browse for NES or ZIP ROM">
+            </label>
+            <button class="btn gold" id="btn-demo">▶ Test Built-in Demo</button>
+          </div>
+
+          <div class="feature-grid">
+            <div class="feat"><b>Real-Time GPU HD</b>WebGL <b>xBR-HD</b> diagonal &amp; curve smoothing, Vibrant + Bloom, Scale2x HD, CRT Trinitron, and Pixel Crisp.</div>
+            <div class="feat"><b>1-Click HD Converter</b>Exports your loaded ROM + HD engine into a self-contained <code>&lt;game&gt;-HD.html</code> that auto-boots anywhere.</div>
+            <div class="feat"><b>Controls &amp; Mappers</b>Arrows/WASD = D-Pad · Z/J = B · X/K = A · Shift = Select · Enter = Start · F = Fullscreen · Mappers 0–4, 7, 15, 200–202, 225–228, 255.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Responsive Multi-Touch Virtual Gamepad -->
+    <div id="touch-controls" aria-label="Virtual Gamepad">
+      <div class="tc-main">
+        <div id="dpad-zone" aria-label="D-Pad">
+          <div class="dpad-arm dpad-h"></div>
+          <div class="dpad-arm dpad-v"></div>
+          <div class="dpad-center"></div>
+          <span class="dpad-ind" id="ind-up">▲</span>
+          <span class="dpad-ind" id="ind-down">▼</span>
+          <span class="dpad-ind" id="ind-left">◀</span>
+          <span class="dpad-ind" id="ind-right">▶</span>
+        </div>
+        <div class="ab-cluster">
+          <button class="tbtn turbo" data-btn="tb">TB</button>
+          <button class="tbtn turbo" data-btn="ta">TA</button>
+          <button class="tbtn round btn-b" data-btn="b">B</button>
+          <button class="tbtn round btn-a" data-btn="a">A</button>
+        </div>
+      </div>
+      <div class="tc-bottom">
+        <button class="tbtn pill" data-btn="select">SELECT</button>
+        <button class="tbtn pill" data-btn="start">START</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+/*__EMBEDDED_ROM_START__*/
+const EMBEDDED_ROM_B64 = "";
+const EMBEDDED_ROM_NAME = "";
+const EMBEDDED_DEFAULT_FILTER = "xbr";
+/*__EMBEDDED_ROM_END__*/
+
+// Capture pristine HTML snapshot immediately on startup before any UI mutations
+const PRISTINE_HTML = '<!doctype html>\n' + document.documentElement.outerHTML;
+
+/* ============================================================================
+   1. DUAL-ENGINE ZIP EXTRACTOR (DecompressionStream + PURE-JS RFC 1951 DEFLATE)
+   ============================================================================ */
+function inflateRawJS(src) {
+  let pos = 0, bitBuf = 0, bitCnt = 0;
+  let out = new Uint8Array(Math.max(65536, src.length * 2));
+  let outLen = 0;
+
+  function ensureOut(extra) {
+    if (outLen + extra <= out.length) return;
+    let nextCap = out.length * 2;
+    while (nextCap < outLen + extra) nextCap *= 2;
+    const grown = new Uint8Array(nextCap);
+    grown.set(out.subarray(0, outLen));
+    out = grown;
+  }
+  function needBits(n) {
+    while (bitCnt < n) {
+      if (pos >= src.length) throw new Error('Unexpected end of DEFLATE stream');
+      bitBuf |= src[pos++] << bitCnt;
+      bitCnt += 8;
+    }
+  }
+  function getBits(n) {
+    if (n === 0) return 0;
+    needBits(n);
+    const v = bitBuf & ((1 << n) - 1);
+    bitBuf >>>= n; bitCnt -= n;
+    return v;
+  }
+  function buildHuff(lengths) {
+    const count = new Int32Array(16);
+    for (let i = 0; i < lengths.length; i++) if (lengths[i]) count[lengths[i]]++;
+    const nextCode = new Int32Array(16);
+    let code = 0;
+    for (let b = 1; b <= 15; b++) { code = (code + count[b - 1]) << 1; nextCode[b] = code; }
+    let maxUsed = 1;
+    for (let i = 0; i < lengths.length; i++) if (lengths[i] > maxUsed) maxUsed = lengths[i];
+    const tableSize = 1 << maxUsed;
+    const sym = new Int16Array(tableSize).fill(-1);
+    const len = new Uint8Array(tableSize);
+    for (let s = 0; s < lengths.length; s++) {
+      const l = lengths[s];
+      if (!l) continue;
+      const c = nextCode[l]++;
+      let rev = 0;
+      for (let i = 0; i < l; i++) rev = (rev << 1) | ((c >>> i) & 1);
+      const step = 1 << l;
+      for (let idx = rev; idx < tableSize; idx += step) { sym[idx] = s; len[idx] = l; }
+    }
+    return { sym, len, mask: tableSize - 1, maxBits: maxUsed };
+  }
+  function decodeSym(h) {
+    while (bitCnt < h.maxBits && pos < src.length) {
+      bitBuf |= src[pos++] << bitCnt; bitCnt += 8;
+    }
+    const idx = bitBuf & h.mask, l = h.len[idx];
+    if (!l || bitCnt < l) throw new Error('Invalid Huffman code in ZIP');
+    bitBuf >>>= l; bitCnt -= l;
+    return h.sym[idx];
+  }
+
+  const fixedLitLen = new Uint8Array(288);
+  for (let i = 0; i <= 143; i++) fixedLitLen[i] = 8;
+  for (let i = 144; i <= 255; i++) fixedLitLen[i] = 9;
+  for (let i = 256; i <= 279; i++) fixedLitLen[i] = 7;
+  for (let i = 280; i <= 287; i++) fixedLitLen[i] = 8;
+  const fixedDistLen = new Uint8Array(32).fill(5);
+  let fixedLitHuff = null, fixedDistHuff = null;
+
+  const lenBase  = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+  const lenExtra = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+  const distBase = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+  const distExtra= [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+  const clOrder  = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+
+  let bfinal = 0;
+  while (!bfinal) {
+    bfinal = getBits(1);
+    const btype = getBits(2);
+    if (btype === 0) {
+      bitBuf = 0; bitCnt = 0;
+      if (pos + 4 > src.length) throw new Error('Truncated stored ZIP block');
+      const len = src[pos] | (src[pos + 1] << 8);
+      pos += 4;
+      ensureOut(len);
+      out.set(src.subarray(pos, pos + len), outLen);
+      pos += len; outLen += len;
+    } else if (btype === 1 || btype === 2) {
+      let litHuff, distHuff;
+      if (btype === 1) {
+        if (!fixedLitHuff) { fixedLitHuff = buildHuff(fixedLitLen); fixedDistHuff = buildHuff(fixedDistLen); }
+        litHuff = fixedLitHuff; distHuff = fixedDistHuff;
+      } else {
+        const hlit = getBits(5) + 257, hdist = getBits(5) + 1, hclen = getBits(4) + 4;
+        const clLens = new Uint8Array(19);
+        for (let i = 0; i < hclen; i++) clLens[clOrder[i]] = getBits(3);
+        const clHuff = buildHuff(clLens);
+        const allLens = new Uint8Array(hlit + hdist);
+        let idx = 0;
+        while (idx < allLens.length) {
+          const s = decodeSym(clHuff);
+          if (s < 16) allLens[idx++] = s;
+          else if (s === 16) { const rep = getBits(2) + 3, prev = allLens[idx - 1]; for (let k = 0; k < rep; k++) allLens[idx++] = prev; }
+          else if (s === 17) { const rep = getBits(3) + 3; for (let k = 0; k < rep; k++) allLens[idx++] = 0; }
+          else { const rep = getBits(7) + 11; for (let k = 0; k < rep; k++) allLens[idx++] = 0; }
+        }
+        litHuff = buildHuff(allLens.subarray(0, hlit));
+        distHuff = buildHuff(allLens.subarray(hlit));
+      }
+      while (true) {
+        const s = decodeSym(litHuff);
+        if (s < 256) { ensureOut(1); out[outLen++] = s; }
+        else if (s === 256) break;
+        else {
+          const li = s - 257, length = lenBase[li] + getBits(lenExtra[li]);
+          const di = decodeSym(distHuff), dist = distBase[di] + getBits(distExtra[di]);
+          ensureOut(length);
+          let copyPos = outLen - dist;
+          for (let k = 0; k < length; k++) out[outLen++] = out[copyPos++];
+        }
+      }
+    } else throw new Error('Invalid DEFLATE block type');
+  }
+  return out.subarray(0, outLen);
+}
+
+async function extractNesFromZip(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  const dv = new DataView(arrayBuffer);
+  let eocd = -1;
+  const minPos = Math.max(0, bytes.length - 65557);
+  for (let i = bytes.length - 22; i >= minPos; i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('Invalid ZIP archive (EOCD missing)');
+
+  const totalEntries = dv.getUint16(eocd + 10, true);
+  let cdOffset = dv.getUint32(eocd + 16, true);
+  const dec = new TextDecoder('utf-8', { fatal: false });
+  let bestEntry = null;
+
+  for (let i = 0; i < totalEntries; i++) {
+    if (cdOffset + 46 > bytes.length || dv.getUint32(cdOffset, true) !== 0x02014b50) break;
+    const method = dv.getUint16(cdOffset + 10, true);
+    const compSize = dv.getUint32(cdOffset + 20, true);
+    const nameLen = dv.getUint16(cdOffset + 28, true);
+    const extraLen = dv.getUint16(cdOffset + 30, true);
+    const commentLen = dv.getUint16(cdOffset + 32, true);
+    const localOffset = dv.getUint32(cdOffset + 42, true);
+    const name = dec.decode(bytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
+    cdOffset += 46 + nameLen + extraLen + commentLen;
+    if (name.toLowerCase().endsWith('.nes')) { bestEntry = { name, method, compSize, localOffset }; break; }
+  }
+  if (!bestEntry) throw new Error('No .nes ROM found inside ZIP archive');
+
+  const lh = bestEntry.localOffset;
+  if (dv.getUint32(lh, true) !== 0x04034b50) throw new Error('Corrupt ZIP local header');
+  const dataStart = lh + 30 + dv.getUint16(lh + 26, true) + dv.getUint16(lh + 28, true);
+  const compressed = bytes.subarray(dataStart, dataStart + bestEntry.compSize);
+
+  if (bestEntry.method === 0) return { name: bestEntry.name, data: new Uint8Array(compressed) };
+  if (bestEntry.method === 8) {
+    if (typeof DecompressionStream !== 'undefined') {
+      try {
+        const ds = new DecompressionStream('deflate-raw');
+        const outBuf = await new Response(new Blob([compressed]).stream().pipeThrough(ds)).arrayBuffer();
+        return { name: bestEntry.name, data: new Uint8Array(outBuf) };
+      } catch {}
+    }
+    return { name: bestEntry.name, data: inflateRawJS(compressed) };
+  }
+  throw new Error('Unsupported ZIP compression method: ' + bestEntry.method);
+}
+
+/* ============================================================================
+   2. SAFE CHUNKED BASE64 ENCODER / DECODER FOR STANDALONE HD HTML EXPORT
+   ============================================================================ */
+function uint8ToBase64Chunked(bytes) {
+  // Multiple of 3 bytes (15360) so btoa() never emits intermediate padding
+  const CHUNK = 15360;
+  const parts = [];
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    const end = Math.min(i + CHUNK, bytes.length);
+    let bin = '';
+    for (let j = i; j < end; j++) bin += String.fromCharCode(bytes[j]);
+    parts.push(btoa(bin));
+  }
+  return parts.join('');
+}
+
+function base64ToUint8(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/* ============================================================================
+   3. VIBRANT NTSC 64-COLOR PALETTE (Little-Endian 0xFFBBGGRR)
+   ============================================================================ */
+const NES_PALETTE_RGB = [
+  0x626262,0x001FB2,0x2404C8,0x5200B2,0x730076,0x800024,0x730B00,0x522800,
+  0x244400,0x005700,0x005C00,0x005324,0x003C76,0x000000,0x000000,0x000000,
+  0xABABAB,0x0D57FF,0x4B30FF,0x8A13FF,0xBC08D6,0xD21269,0xC72E00,0x9D5400,
+  0x607B00,0x209800,0x00A300,0x009942,0x007DB4,0x000000,0x000000,0x000000,
+  0xFFFFFF,0x53AEFF,0x9085FF,0xD365FF,0xFF57FF,0xFF5DCF,0xFF7757,0xFA9E00,
+  0xBDC700,0x7AE700,0x43F611,0x26EF7E,0x2CD5F6,0x4E4E4E,0x000000,0x000000,
+  0xFFFFFF,0xB6E1FF,0xCED1FF,0xE9C3FF,0xFFBCFF,0xFFBDF4,0xFFC6C3,0xFFD59A,
+  0xE9E681,0xCEF481,0xB6FB9A,0xA9F9C3,0xA9F0F4,0xB8B8B8,0x000000,0x000000
+];
+const NES_PALETTE = new Uint32Array(64);
+for (let i = 0; i < 64; i++) {
+  const c = NES_PALETTE_RGB[i];
+  NES_PALETTE[i] = (255 << 24) | ((c & 255) << 16) | (((c >> 8) & 255) << 8) | ((c >> 16) & 255);
+}
+
+/* ============================================================================
+   4. BUILT-IN INTERACTIVE 6502 NROM DEMO ROM (SHOWCASES xBR-HD DIAGONALS!)
+   ============================================================================ */
+function buildBuiltInDemoRom() {
+  const prg = new Uint8Array(16384);
+  const chr = new Uint8Array(8192);
+
+  function setTile(idx, rows) {
+    const base = idx * 16;
+    for (let y = 0; y < 8; y++) {
+      let lo = 0, hi = 0;
+      const r = rows[y] || '00000000';
+      for (let x = 0; x < 8; x++) {
+        const v = Number(r[x] || 0);
+        if (v & 1) lo |= (1 << (7 - x));
+        if (v & 2) hi |= (1 << (7 - x));
+      }
+      chr[base + y] = lo; chr[base + 8 + y] = hi;
+    }
+  }
+
+  setTile(0, ['00000000','00000000','00000000','00000000','00000000','00000000','00000000','00000000']);
+  setTile(1, ['33333333','32222221','32222221','32222221','32222221','32222221','32222221','31111111']);
+  setTile(2, ['00011000','00122100','01233210','12333321','12333321','01233210','00122100','00011000']); // Diamond/Orb (great xBR test)
+  setTile(3, ['11112222','11122221','11222211','12222111','22221111','22211112','22111122','21111222']); // Diagonal stripe floor
+  setTile(16,['00002222','00022222','00222333','00223313','00233313','00033333','00001122','00011222']);
+  setTile(17,['22220000','22222200','33322000','31332200','31333200','33333000','22110000','22211000']);
+  setTile(18,['00112232','00112222','00011222','00001111','00011110','00111000','00111000','00000000']);
+  setTile(19,['23221100','22221100','22211000','11110000','01111000','00011100','00011100','00000000']);
+
+  const labels = {}, fixups = [];
+  let pc = 0x8000;
+  const emit = (...bs) => { for (const b of bs) { prg[pc - 0x8000] = b & 0xFF; pc++; } };
+  const label = n => { labels[n] = pc; };
+  const br = (op, n) => { emit(op); fixups.push({ type:'rel', addr:pc, name:n }); emit(0); };
+  const jmp = (op, n) => { emit(op); fixups.push({ type:'abs', addr:pc, name:n }); emit(0, 0); };
+
+  label('reset');
+  emit(0x78,0xD8,0xA2,0xFF,0x9A, 0xA9,0x00,0x8D,0x00,0x20,0x8D,0x01,0x20);
+  label('vb1'); emit(0x2C,0x02,0x20); br(0x10,'vb1');
+  label('vb2'); emit(0x2C,0x02,0x20); br(0x10,'vb2');
+
+  emit(0xA2,0x00,0xA9,0xFE);
+  label('clrOam'); emit(0x9D,0x00,0x02,0xE8); br(0xD0,'clrOam');
+
+  emit(0x2C,0x02,0x20, 0xA9,0x3F,0x8D,0x06,0x20, 0xA9,0x00,0x8D,0x06,0x20, 0xA2,0x00);
+  label('palLoop'); jmp(0xBD,'palData'); emit(0x8D,0x07,0x20,0xE8,0xE0,0x20); br(0xD0,'palLoop');
+
+  emit(0xA9,0x20,0x8D,0x06,0x20, 0xA9,0x00,0x8D,0x06,0x20, 0xA0,0x00);
+  label('rowLoop'); emit(0xA2,0x00);
+  label('colLoop');
+  emit(0xC0,0x02); br(0x90,'drawBrick');
+  emit(0xC0,0x1A); br(0xB0,'drawFloor');
+  emit(0x8A,0x29,0x07); br(0xD0,'drawEmpty');
+  emit(0x98,0x29,0x03); br(0xD0,'drawEmpty');
+  emit(0xA9,0x02); jmp(0x4C,'putTile');
+  label('drawBrick'); emit(0xA9,0x01); jmp(0x4C,'putTile');
+  label('drawFloor'); emit(0xA9,0x03); jmp(0x4C,'putTile');
+  label('drawEmpty'); emit(0xA9,0x00);
+  label('putTile'); emit(0x8D,0x07,0x20,0xE8,0xE0,0x20); br(0xD0,'colLoop');
+  emit(0xC8,0xC0,0x1E); br(0xD0,'rowLoop');
+
+  emit(0xA9,120,0x85,0x10, 0xA9,112,0x85,0x11, 0xA9,0,0x85,0x12, 0xA9,1,0x85,0x13, 0xA9,0,0x85,0x14,0x85,0x16);
+  emit(0xA9,0x0F,0x8D,0x15,0x40, 0xA9,0x80,0x8D,0x00,0x20, 0xA9,0x1E,0x8D,0x01,0x20);
+  label('forever'); jmp(0x4C,'forever');
+
+  label('nmi');
+  emit(0xA9,0x00,0x8D,0x03,0x20, 0xA9,0x02,0x8D,0x14,0x40);
+  emit(0xA5,0x13); br(0xF0,'skipScroll'); emit(0xE6,0x12);
+  label('skipScroll');
+  emit(0xA5,0x12,0x8D,0x05,0x20, 0xA9,0x00,0x8D,0x05,0x20, 0xA9,0x80,0x8D,0x00,0x20);
+  emit(0xA9,0x01,0x8D,0x16,0x40, 0xA9,0x00,0x8D,0x16,0x40, 0xA2,0x08);
+  label('padLoop'); emit(0xAD,0x16,0x40,0x4A,0x26,0x15,0xCA); br(0xD0,'padLoop');
+  emit(0xA5,0x14,0x49,0xFF,0x25,0x15,0x85,0x17, 0xA5,0x15,0x85,0x14);
+  emit(0xA5,0x15,0x29,0x01); br(0xF0,'chkL'); emit(0xE6,0x10,0xE6,0x10);
+  label('chkL'); emit(0xA5,0x15,0x29,0x02); br(0xF0,'chkD'); emit(0xC6,0x10,0xC6,0x10);
+  label('chkD'); emit(0xA5,0x15,0x29,0x04); br(0xF0,'chkU'); emit(0xE6,0x11,0xE6,0x11);
+  label('chkU'); emit(0xA5,0x15,0x29,0x08); br(0xF0,'chkA'); emit(0xC6,0x11,0xC6,0x11);
+  label('chkA'); emit(0xA5,0x17,0x29,0x80); br(0xF0,'chkB');
+  emit(0xA9,0x9F,0x8D,0x00,0x40, 0xA9,0x90,0x8D,0x02,0x40, 0xA9,0x11,0x8D,0x03,0x40);
+  emit(0xE6,0x16,0xA5,0x16,0x29,0x03,0x85,0x16);
+  label('chkB'); emit(0xA5,0x17,0x29,0x40); br(0xF0,'chkSt');
+  emit(0xA9,0x5F,0x8D,0x04,0x40, 0xA9,0x50,0x8D,0x06,0x40, 0xA9,0x10,0x8D,0x07,0x40);
+  emit(0xA9,0x1C,0x8D,0x0C,0x40, 0xA9,0x05,0x8D,0x0E,0x40, 0xA9,0x08,0x8D,0x0F,0x40);
+  label('chkSt'); emit(0xA5,0x17,0x29,0x10); br(0xF0,'updOam');
+  emit(0xA5,0x13,0x49,0x01,0x85,0x13);
+  label('updOam');
+  emit(0xA5,0x11,0x8D,0x00,0x02, 0xA9,16,0x8D,0x01,0x02, 0xA5,0x16,0x8D,0x02,0x02, 0xA5,0x10,0x8D,0x03,0x02);
+  emit(0xA5,0x11,0x8D,0x04,0x02, 0xA9,17,0x8D,0x05,0x02, 0xA5,0x16,0x8D,0x06,0x02, 0xA5,0x10,0x18,0x69,8,0x8D,0x07,0x02);
+  emit(0xA5,0x11,0x18,0x69,8,0x8D,0x08,0x02, 0xA9,18,0x8D,0x09,0x02, 0xA5,0x16,0x8D,0x0A,0x02, 0xA5,0x10,0x8D,0x0B,0x02);
+  emit(0xA5,0x11,0x18,0x69,8,0x8D,0x0C,0x02, 0xA9,19,0x8D,0x0D,0x02, 0xA5,0x16,0x8D,0x0E,0x02, 0xA5,0x10,0x18,0x69,8,0x8D,0x0F,0x02);
+  emit(0x40);
+
+  label('palData');
+  emit(
+    0x0F,0x11,0x21,0x30, 0x0F,0x16,0x27,0x38, 0x0F,0x1A,0x2A,0x3A, 0x0F,0x14,0x24,0x34,
+    0x0F,0x12,0x16,0x37, 0x0F,0x1A,0x28,0x30, 0x0F,0x14,0x24,0x30, 0x0F,0x1C,0x2C,0x30
+  );
+
+  for (const f of fixups) {
+    const t = labels[f.name];
+    if (f.type === 'rel') prg[f.addr - 0x8000] = (t - (f.addr + 1)) & 0xFF;
+    else { prg[f.addr - 0x8000] = t & 0xFF; prg[f.addr + 1 - 0x8000] = (t >> 8) & 0xFF; }
+  }
+  prg[0x3FFA] = labels.nmi & 0xFF; prg[0x3FFB] = (labels.nmi >> 8) & 0xFF;
+  prg[0x3FFC] = labels.reset & 0xFF; prg[0x3FFD] = (labels.reset >> 8) & 0xFF;
+  prg[0x3FFE] = labels.reset & 0xFF; prg[0x3FFF] = (labels.reset >> 8) & 0xFF;
+
+  const rom = new Uint8Array(16 + 16384 + 8192);
+  rom.set([0x4E,0x45,0x53,0x1A, 1, 1, 0x01, 0x00, 0,0,0,0,0,0,0,0], 0);
+  rom.set(prg, 16); rom.set(chr, 16 + 16384);
+  return rom;
+}
+
+/* ============================================================================
+   5. CARTRIDGE & MULTICART MAPPERS (0,1,2,3,4,7,15,200-202,225/255,226,227,228)
+   ============================================================================ */
+class Cartridge {
+  constructor(bytes, filename) {
+    if (bytes.length < 16 || bytes[0] !== 0x4E || bytes[1] !== 0x45 || bytes[2] !== 0x53 || bytes[3] !== 0x1A) {
+      throw new Error('Not a valid .NES ROM (missing iNES header)');
+    }
+    this.filename = filename;
+    this.prgBanks = bytes[4];
+    this.chrBanks = bytes[5];
+    const f6 = bytes[6], f7 = bytes[7];
+    const nes2 = (f7 & 0x0C) === 0x08;
+    this.mapperId = (f6 >> 4) | (f7 & 0xF0) | (nes2 ? ((bytes[8] & 0x0F) << 8) : 0);
+    this.fourScreen = !!(f6 & 0x08);
+    this.mirror = this.fourScreen ? 4 : ((f6 & 1) ? 1 : 0);
+    let offset = 16 + ((f6 & 0x04) ? 512 : 0);
+
+    const prgSize = Math.max(1, this.prgBanks) * 16384;
+    this.prg = bytes.slice(offset, offset + prgSize);
+    offset += prgSize;
+
+    if (this.chrBanks > 0) {
+      this.chr = bytes.slice(offset, offset + this.chrBanks * 8192);
+      this.chrRam = false;
+    } else {
+      this.chr = new Uint8Array(8192);
+      this.chrRam = true;
+    }
+    this.prgRam = new Uint8Array(8192);
+    this.chrWriteProtect = false;
+    this.unknownMapper = false;
+    this.initMapper();
+  }
+
+  initMapper() {
+    const id = this.mapperId;
+    this.prgCount16 = Math.max(1, this.prg.length >> 14);
+    this.prgCount8  = Math.max(1, this.prg.length >> 13);
+    this.chrCount1  = Math.max(1, this.chr.length >> 10);
+    this.prgMap = [0, 1 % this.prgCount8, (this.prgCount8 - 2) & (this.prgCount8 - 1), this.prgCount8 - 1];
+    this.chrMap = [0, 1, 2, 3, 4, 5, 6, 7];
+    this.m = {
+      shift: 0x10, ctrl: 0x0C, chr0: 0, chr1: 0, prg0: 0,
+      bankSel: 0, regs: new Uint8Array(8),
+      irqLatch: 0, irqCounter: 0, irqReload: false, irqEnable: false, irqPending: false,
+      r0: 0, r1: 0
+    };
+    const supported = new Set([0, 1, 2, 3, 4, 7, 15, 200, 201, 202, 225, 226, 227, 228, 255]);
+    if (!supported.has(id)) this.unknownMapper = true;
+
+    if (id === 0 || id === 2 || id === 3) { this.setPrg16(0, 0); this.setPrg16(1, this.prgCount16 - 1); this.setChr8(0); }
+    else if (id === 1) this.updateMMC1();
+    else if (id === 4) this.updateMMC3();
+    else if (id === 7) { this.setPrg32(0); this.mirror = 2; this.setChr8(0); }
+    else if (id === 226) this.updateM226();
+    else if (id === 227) { this.setPrg16(0, 0); this.setPrg16(1, 0); this.setChr8(0); }
+    else { this.setPrg32(0); this.setChr8(0); }
+  }
+
+  setPrg8(slot, bank) { this.prgMap[slot] = ((bank % this.prgCount8) + this.prgCount8) % this.prgCount8; }
+  setPrg16(slot16, bank16) {
+    const b = (((bank16 % this.prgCount16) + this.prgCount16) % this.prgCount16) << 1;
+    this.prgMap[slot16 * 2] = b; this.prgMap[slot16 * 2 + 1] = (b + 1) % this.prgCount8;
+  }
+  setPrg32(bank32) { const b16 = bank32 << 1; this.setPrg16(0, b16); this.setPrg16(1, b16 + 1); }
+  setChr1(slot, bank1) { this.chrMap[slot] = ((bank1 % this.chrCount1) + this.chrCount1) % this.chrCount1; }
+  setChr4(slot4, bank4) { const b = bank4 << 2; for (let i = 0; i < 4; i++) this.setChr1(slot4 * 4 + i, b + i); }
+  setChr8(bank8) { const b = bank8 << 3; for (let i = 0; i < 8; i++) this.setChr1(i, b + i); }
+
+  updateMMC1() {
+    const c = this.m.ctrl, mir = c & 3;
+    this.mirror = mir === 0 ? 2 : mir === 1 ? 3 : mir === 2 ? 1 : 0;
+    const prgMode = (c >> 2) & 3, p = this.m.prg0 & 0x0F;
+    if (prgMode < 2) this.setPrg32(p >> 1);
+    else if (prgMode === 2) { this.setPrg16(0, 0); this.setPrg16(1, p); }
+    else { this.setPrg16(0, p); this.setPrg16(1, this.prgCount16 - 1); }
+    if (c & 0x10) { this.setChr4(0, this.m.chr0); this.setChr4(1, this.m.chr1); }
+    else this.setChr8(this.m.chr0 >> 1);
+  }
+
+  updateMMC3() {
+    const r = this.m.regs, sel = this.m.bankSel;
+    const prgInv = (sel >> 6) & 1, chrInv = (sel >> 7) & 1;
+    const last2 = this.prgCount8 - 2, last1 = this.prgCount8 - 1;
+    if (!prgInv) { this.setPrg8(0, r[6]); this.setPrg8(1, r[7]); this.setPrg8(2, last2); this.setPrg8(3, last1); }
+    else { this.setPrg8(0, last2); this.setPrg8(1, r[7]); this.setPrg8(2, r[6]); this.setPrg8(3, last1); }
+    const c0 = r[0] & 0xFE, c1 = r[1] & 0xFE;
+    if (!chrInv) {
+      this.setChr1(0, c0); this.setChr1(1, c0+1); this.setChr1(2, c1); this.setChr1(3, c1+1);
+      this.setChr1(4, r[2]); this.setChr1(5, r[3]); this.setChr1(6, r[4]); this.setChr1(7, r[5]);
+    } else {
+      this.setChr1(0, r[2]); this.setChr1(1, r[3]); this.setChr1(2, r[4]); this.setChr1(3, r[5]);
+      this.setChr1(4, c0); this.setChr1(5, c0+1); this.setChr1(6, c1); this.setChr1(7, c1+1);
+    }
+  }
+
+  updateM226() {
+    const r0 = this.m.r0, r1 = this.m.r1;
+    const bank = ((r0 & 0x1F) | ((r0 & 0x80) >> 2) | ((r1 & 0x01) << 6));
+    this.mirror = (r0 & 0x40) ? 1 : 0;
+    if (r0 & 0x20) { this.setPrg16(0, bank); this.setPrg16(1, bank); }
+    else this.setPrg32(bank >> 1);
+  }
+
+  cpuRead(addr) {
+    if (addr < 0x6000) return 0;
+    if (addr < 0x8000) return this.prgRam[addr & 0x1FFF];
+    const slot = (addr - 0x8000) >> 13;
+    return this.prg[((this.prgMap[slot] << 13) | (addr & 0x1FFF)) % this.prg.length];
+  }
+
+  cpuWrite(addr, val) {
+    if (addr < 0x6000) return;
+    if (addr < 0x8000) { this.prgRam[addr & 0x1FFF] = val; return; }
+    const id = this.mapperId;
+    if (id === 1) {
+      if (val & 0x80) { this.m.shift = 0x10; this.m.ctrl |= 0x0C; this.updateMMC1(); return; }
+      const done = (this.m.shift & 1) !== 0;
+      this.m.shift = (this.m.shift >> 1) | ((val & 1) << 4);
+      if (done) {
+        const reg = (addr >> 13) & 3;
+        if (reg === 0) this.m.ctrl = this.m.shift;
+        else if (reg === 1) this.m.chr0 = this.m.shift;
+        else if (reg === 2) this.m.chr1 = this.m.shift;
+        else this.m.prg0 = this.m.shift;
+        this.m.shift = 0x10; this.updateMMC1();
+      }
+    } else if (id === 2) this.setPrg16(0, val);
+    else if (id === 3) this.setChr8(val);
+    else if (id === 4) {
+      const even = (addr & 1) === 0;
+      if (addr < 0xA000) { if (even) this.m.bankSel = val; else this.m.regs[this.m.bankSel & 7] = val; this.updateMMC3(); }
+      else if (addr < 0xC000) { if (even && !this.fourScreen) this.mirror = (val & 1) ? 0 : 1; }
+      else if (addr < 0xE000) { if (even) this.m.irqLatch = val; else { this.m.irqCounter = 0; this.m.irqReload = true; } }
+      else { if (even) { this.m.irqEnable = false; this.m.irqPending = false; } else this.m.irqEnable = true; }
+    } else if (id === 7) {
+      this.setPrg32(val & 7); this.mirror = (val & 0x10) ? 3 : 2;
+    } else if (id === 15) {
+      const mode = addr & 3, bank = val & 0x3F, sub = (val >> 7) & 1;
+      this.mirror = (val & 0x40) ? 0 : 1;
+      if (mode === 0) { this.setPrg16(0, bank & 0xFE); this.setPrg16(1, (bank & 0xFE) | 1); }
+      else if (mode === 1) { this.setPrg16(0, bank); this.setPrg16(1, bank | 7); }
+      else if (mode === 2) { const b8 = (bank << 1) | sub; for (let i = 0; i < 4; i++) this.setPrg8(i, b8); }
+      else { this.setPrg16(0, bank); this.setPrg16(1, bank); }
+    } else if (id === 200) {
+      this.setPrg16(0, addr & 7); this.setPrg16(1, addr & 7); this.setChr8(addr & 7); this.mirror = (addr & 8) ? 0 : 1;
+    } else if (id === 201) {
+      this.setPrg32(addr & 0xFF); this.setChr8(addr & 0xFF);
+    } else if (id === 202) {
+      const b = (addr >> 1) & 7; this.mirror = (addr & 1) ? 0 : 1;
+      if ((addr & 0x0C) === 0x0C) { this.setPrg16(0, b); this.setPrg16(1, b + 1); }
+      else { this.setPrg16(0, b); this.setPrg16(1, b); }
+      this.setChr8(b);
+    } else if (id === 225 || id === 255 || this.unknownMapper) {
+      const hi = (addr >> 14) & 1, chr = (addr & 0x3F) | (hi << 6), prg = ((addr >> 6) & 0x3F) | (hi << 6);
+      this.mirror = ((addr >> 13) & 1) ? 0 : 1; this.setChr8(chr);
+      if ((addr >> 12) & 1) { this.setPrg16(0, prg); this.setPrg16(1, prg); } else this.setPrg32(prg >> 1);
+    } else if (id === 226) {
+      if ((addr & 1) === 0) this.m.r0 = val; else this.m.r1 = val; this.updateM226();
+    } else if (id === 227) {
+      const S = addr & 1, M = (addr >> 1) & 1, prg = ((addr >> 2) & 0x1F) | ((addr >> 3) & 0x20);
+      const O = (addr >> 7) & 1, L = (addr >> 9) & 1;
+      this.mirror = M ? 0 : 1; this.chrWriteProtect = O === 1;
+      if (O === 1) {
+        if (S === 0) { this.setPrg16(0, prg); this.setPrg16(1, prg); }
+        else { this.setPrg16(0, prg & 0xFE); this.setPrg16(1, (prg & 0xFE) | 1); }
+      } else {
+        this.setPrg16(0, prg); this.setPrg16(1, (prg & 0x38) | (L ? 7 : 0));
+      }
+    } else if (id === 228) {
+      const chip = (addr >> 11) & 3, prg = ((addr >> 6) & 0x1F) | ((chip === 3 ? 2 : chip) << 5);
+      const chr = ((addr & 0x0F) << 2) | (val & 3);
+      this.mirror = ((addr >> 13) & 1) ? 0 : 1; this.setChr8(chr);
+      if ((addr >> 5) & 1) { this.setPrg16(0, prg); this.setPrg16(1, prg); } else this.setPrg32(prg >> 1);
+    }
+  }
+
+  ppuRead(addr) {
+    const slot = (addr >> 10) & 7;
+    return this.chr[((this.chrMap[slot] << 10) | (addr & 0x3FF)) % this.chr.length];
+  }
+  ppuWrite(addr, val) {
+    if (!this.chrRam || this.chrWriteProtect) return;
+    const slot = (addr >> 10) & 7;
+    this.chr[((this.chrMap[slot] << 10) | (addr & 0x3FF)) % this.chr.length] = val;
+  }
+  clockScanline() {
+    if (this.mapperId !== 4) return;
+    if (this.m.irqCounter === 0 || this.m.irqReload) { this.m.irqCounter = this.m.irqLatch; this.m.irqReload = false; }
+    else this.m.irqCounter--;
+    if (this.m.irqCounter === 0 && this.m.irqEnable) this.m.irqPending = true;
+  }
+}
+
+/* ============================================================================
+   6. RICOH 2A03 APU (WEB AUDIO: PULSE 1, PULSE 2, TRIANGLE, NOISE)
+   ============================================================================ */
+class APU {
+  constructor() {
+    this.regs = new Uint8Array(24);
+    this.ctx = null; this.node = null;
+    this.muted = false; this.volume = 0.35; this.sampleRate = 44100;
+    this.ring = new Float32Array(8192);
+    this.wPos = 0; this.rPos = 0;
+    this.p1 = { phase:0, timer:0, duty:0, vol:0, env:0, constVol:true, len:0, enable:false };
+    this.p2 = { phase:0, timer:0, duty:0, vol:0, env:0, constVol:true, len:0, enable:false };
+    this.tri = { phase:0, timer:0, linear:0, len:0, enable:false };
+    this.noi = { phase:0, timer:0, lfsr:1, mode:false, vol:0, constVol:true, len:0, enable:false };
+    this.frameStep = 0;
+  }
+
+  initAudio() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      return this.ctx.state === 'running';
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    try {
+      this.ctx = new AC();
+      this.sampleRate = this.ctx.sampleRate || 44100;
+      this.node = this.ctx.createScriptProcessor(1024, 0, 1);
+      this.node.onaudioprocess = e => {
+        const out = e.outputBuffer.getChannelData(0);
+        if (this.muted) { out.fill(0); this.rPos = this.wPos; return; }
+        let last = 0;
+        for (let i = 0; i < out.length; i++) {
+          if (this.rPos !== this.wPos) { last = this.ring[this.rPos]; this.rPos = (this.rPos + 1) & 8191; }
+          out[i] = last * this.volume;
+        }
+      };
+      this.node.connect(this.ctx.destination);
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      return this.ctx.state === 'running';
+    } catch { return false; }
+  }
+
+  reset() {
+    this.regs.fill(0);
+    this.p1.len = this.p2.len = this.tri.len = this.noi.len = 0;
+    this.p1.enable = this.p2.enable = this.tri.enable = this.noi.enable = false;
+    this.noi.lfsr = 1; this.wPos = this.rPos = 0;
+  }
+
+  static LEN_TABLE = [10,254,20,2,40,4,80,6,160,8,60,10,14,12,26,14,12,16,24,18,48,20,96,22,192,24,72,26,16,28,32,30];
+  static NOISE_PERIOD = [4,8,16,32,64,96,128,160,202,254,380,508,762,1016,2034,4068];
+  static DUTY = [[0,1,0,0,0,0,0,0],[0,1,1,0,0,0,0,0],[0,1,1,1,1,0,0,0],[1,0,0,1,1,1,1,1]];
+  static TRI_SEQ = [15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15];
+
+  write(addr, val) {
+    const r = addr - 0x4000;
+    if (r < 0 || r >= 24) return;
+    this.regs[r] = val;
+    if (r === 0) { this.p1.duty = (val >> 6) & 3; this.p1.constVol = !!(val & 0x10); this.p1.vol = val & 15; }
+    else if (r === 2) { this.p1.timer = (this.p1.timer & 0x700) | val; }
+    else if (r === 3) { this.p1.timer = (this.p1.timer & 0xFF) | ((val & 7) << 8); if (this.p1.enable) this.p1.len = APU.LEN_TABLE[val >> 3]; this.p1.env = 15; }
+    else if (r === 4) { this.p2.duty = (val >> 6) & 3; this.p2.constVol = !!(val & 0x10); this.p2.vol = val & 15; }
+    else if (r === 6) { this.p2.timer = (this.p2.timer & 0x700) | val; }
+    else if (r === 7) { this.p2.timer = (this.p2.timer & 0xFF) | ((val & 7) << 8); if (this.p2.enable) this.p2.len = APU.LEN_TABLE[val >> 3]; this.p2.env = 15; }
+    else if (r === 8) { this.tri.linear = val & 0x7F; }
+    else if (r === 10) { this.tri.timer = (this.tri.timer & 0x700) | val; }
+    else if (r === 11) { this.tri.timer = (this.tri.timer & 0xFF) | ((val & 7) << 8); if (this.tri.enable) this.tri.len = APU.LEN_TABLE[val >> 3]; }
+    else if (r === 12) { this.noi.constVol = !!(val & 0x10); this.noi.vol = val & 15; }
+    else if (r === 14) { this.noi.mode = !!(val & 0x80); this.noi.timer = APU.NOISE_PERIOD[val & 15]; }
+    else if (r === 15) { if (this.noi.enable) this.noi.len = APU.LEN_TABLE[val >> 3]; }
+    else if (r === 21) {
+      this.p1.enable = !!(val & 1); if (!this.p1.enable) this.p1.len = 0;
+      this.p2.enable = !!(val & 2); if (!this.p2.enable) this.p2.len = 0;
+      this.tri.enable = !!(val & 4); if (!this.tri.enable) this.tri.len = 0;
+      this.noi.enable = !!(val & 8); if (!this.noi.enable) this.noi.len = 0;
+    }
+  }
+
+  readStatus() {
+    return (this.p1.len > 0 ? 1 : 0) | (this.p2.len > 0 ? 2 : 0) | (this.tri.len > 0 ? 4 : 0) | (this.noi.len > 0 ? 8 : 0);
+  }
+
+  renderFrame() {
+    if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
+    if ((this.frameStep++ & 1) === 0) {
+      if (this.p1.len > 0 && !(this.regs[0] & 0x20)) this.p1.len--;
+      if (this.p2.len > 0 && !(this.regs[4] & 0x20)) this.p2.len--;
+      if (this.tri.len > 0 && !(this.regs[8] & 0x80)) this.tri.len--;
+      if (this.noi.len > 0 && !(this.regs[12] & 0x20)) this.noi.len--;
+    }
+    if (this.p1.env > 0) this.p1.env--;
+    if (this.p2.env > 0) this.p2.env--;
+
+    const samples = Math.round(this.sampleRate / 60);
+    const invSr = 1789773 / this.sampleRate;
+    const p1On = this.p1.enable && this.p1.len > 0 && this.p1.timer >= 8;
+    const p2On = this.p2.enable && this.p2.len > 0 && this.p2.timer >= 8;
+    const tOn  = this.tri.enable && this.tri.len > 0 && this.tri.linear > 0 && this.tri.timer >= 2;
+    const nOn  = this.noi.enable && this.noi.len > 0 && this.noi.timer > 0;
+
+    const p1Inc = p1On ? invSr / (2 * (this.p1.timer + 1)) : 0;
+    const p2Inc = p2On ? invSr / (2 * (this.p2.timer + 1)) : 0;
+    const tInc  = tOn  ? invSr / (this.tri.timer + 1) : 0;
+    const nInc  = nOn  ? invSr / this.noi.timer : 0;
+
+    const p1Vol = this.p1.constVol ? this.p1.vol : this.p1.env;
+    const p2Vol = this.p2.constVol ? this.p2.vol : this.p2.env;
+    const nVol  = this.noi.vol;
+
+    for (let i = 0; i < samples; i++) {
+      let p1Out = 0, p2Out = 0, tOut = 0, nOut = 0;
+      if (p1On) { this.p1.phase = (this.p1.phase + p1Inc) % 8; p1Out = APU.DUTY[this.p1.duty][this.p1.phase | 0] ? p1Vol : 0; }
+      if (p2On) { this.p2.phase = (this.p2.phase + p2Inc) % 8; p2Out = APU.DUTY[this.p2.duty][this.p2.phase | 0] ? p2Vol : 0; }
+      if (tOn)  { this.tri.phase = (this.tri.phase + tInc) % 32; tOut = APU.TRI_SEQ[this.tri.phase | 0]; }
+      if (nOn)  {
+        this.noi.phase += nInc;
+        while (this.noi.phase >= 1) {
+          this.noi.phase -= 1;
+          const fb = (this.noi.lfsr & 1) ^ ((this.noi.lfsr >> (this.noi.mode ? 6 : 1)) & 1);
+          this.noi.lfsr = (this.noi.lfsr >> 1) | (fb << 14);
+        }
+        nOut = (this.noi.lfsr & 1) ? 0 : nVol;
+      }
+      const pSum = p1Out + p2Out;
+      const pulseMix = pSum ? (95.88 / (8128 / pSum + 100)) : 0;
+      const tndSum = (tOut / 8227) + (nOut / 12241);
+      const tndMix = tndSum ? (159.79 / (1 / tndSum + 100)) : 0;
+      const mixed = (pulseMix + tndMix) * 1.4 - 0.35;
+      const nextW = (this.wPos + 1) & 8191;
+      if (nextW !== this.rPos) { this.ring[this.wPos] = mixed; this.wPos = nextW; }
+    }
+  }
+}
+
+/* ============================================================================
+   7. RICOH 2C02 PPU (SCANLINE RENDERER + LOOPY SCROLLING + SPRITE-0 HIT)
+   ============================================================================ */
+class PPU {
+  constructor(nes) {
+    this.nes = nes;
+    this.vram = new Uint8Array(4096);
+    this.paletteRam = new Uint8Array(32);
+    this.oam = new Uint8Array(256);
+    this.fb = new Uint32Array(256 * 240);
+    this.fbBytes = new Uint8Array(this.fb.buffer);
+    this.bgOpaque = new Uint8Array(256);
+    this.reset();
+  }
+
+  reset() {
+    this.ctrl = 0; this.mask = 0; this.status = 0; this.oamAddr = 0;
+    this.v = 0; this.t = 0; this.x = 0; this.w = 0; this.readBuf = 0;
+    this.scanline = 261; this.nmiPending = false;
+    this.vram.fill(0); this.paletteRam.fill(0); this.oam.fill(0);
+    this.fb.fill(0xFF000000);
+  }
+
+  mapNametable(addr) {
+    const a = addr & 0x0FFF, nt = a >> 10, off = a & 0x3FF;
+    const mir = this.nes.cart ? this.nes.cart.mirror : 0;
+    if (mir === 0) return ((nt >> 1) << 10) | off;
+    if (mir === 1) return ((nt & 1) << 10) | off;
+    if (mir === 2) return off;
+    if (mir === 3) return 0x400 | off;
+    return a;
+  }
+
+  readMem(addr) {
+    const a = addr & 0x3FFF;
+    if (a < 0x2000) return this.nes.cart ? this.nes.cart.ppuRead(a) : 0;
+    if (a < 0x3F00) return this.vram[this.mapNametable(a)];
+    let p = a & 0x1F;
+    if ((p & 0x13) === 0x10) p &= ~0x10;
+    return this.paletteRam[p] & 0x3F;
+  }
+
+  writeMem(addr, val) {
+    const a = addr & 0x3FFF;
+    if (a < 0x2000) { if (this.nes.cart) this.nes.cart.ppuWrite(a, val); return; }
+    if (a < 0x3F00) { this.vram[this.mapNametable(a)] = val; return; }
+    let p = a & 0x1F;
+    if ((p & 0x13) === 0x10) p &= ~0x10;
+    this.paletteRam[p] = val & 0x3F;
+  }
+
+  cpuRead(reg) {
+    switch (reg & 7) {
+      case 2: { const r = (this.status & 0xE0) | (this.readBuf & 0x1F); this.status &= ~0x80; this.w = 0; return r; }
+      case 4: return this.oam[this.oamAddr];
+      case 7: {
+        let d = this.readBuf;
+        this.readBuf = this.readMem(this.v);
+        if ((this.v & 0x3FFF) >= 0x3F00) d = this.readBuf;
+        this.v = (this.v + ((this.ctrl & 4) ? 32 : 1)) & 0x7FFF;
+        return d;
+      }
+      default: return 0;
+    }
+  }
+
+  cpuWrite(reg, val) {
+    switch (reg & 7) {
+      case 0: {
+        const prev = this.ctrl & 0x80; this.ctrl = val;
+        this.t = (this.t & 0xF3FF) | ((val & 3) << 10);
+        if (!prev && (val & 0x80) && (this.status & 0x80)) this.nmiPending = true;
+        break;
+      }
+      case 1: this.mask = val; break;
+      case 3: this.oamAddr = val; break;
+      case 4: this.oam[this.oamAddr] = val; this.oamAddr = (this.oamAddr + 1) & 0xFF; break;
+      case 5:
+        if (this.w === 0) { this.t = (this.t & 0xFFE0) | (val >> 3); this.x = val & 7; this.w = 1; }
+        else { this.t = (this.t & 0x8FFF) | ((val & 7) << 12); this.t = (this.t & 0xFC1F) | ((val & 0xF8) << 2); this.w = 0; }
+        break;
+      case 6:
+        if (this.w === 0) { this.t = (this.t & 0x00FF) | ((val & 0x3F) << 8); this.w = 1; }
+        else { this.t = (this.t & 0xFF00) | val; this.v = this.t; this.w = 0; }
+        break;
+      case 7:
+        this.writeMem(this.v, val);
+        this.v = (this.v + ((this.ctrl & 4) ? 32 : 1)) & 0x7FFF;
+        break;
+    }
+  }
+
+  incY() {
+    if ((this.v & 0x7000) !== 0x7000) this.v += 0x1000;
+    else {
+      this.v &= ~0x7000;
+      let y = (this.v & 0x03E0) >> 5;
+      if (y === 29) { y = 0; this.v ^= 0x0800; } else if (y === 31) y = 0; else y++;
+      this.v = (this.v & ~0x03E0) | (y << 5);
+    }
+  }
+  copyX() { this.v = (this.v & ~0x041F) | (this.t & 0x041F); }
+  copyY() { this.v = (this.v & ~0x7BE0) | (this.t & 0x7BE0); }
+
+  renderScanline(y) {
+    const rowOff = y << 8;
+    const bgCol = NES_PALETTE[this.paletteRam[0] & 0x3F];
+    const showBg = (this.mask & 0x08) !== 0, showSp = (this.mask & 0x10) !== 0;
+    const showBgL = (this.mask & 0x02) !== 0, showSpL = (this.mask & 0x04) !== 0;
+    this.fb.fill(bgCol, rowOff, rowOff + 256);
+    this.bgOpaque.fill(0);
+
+    if (showBg) {
+      const bgPatBase = (this.ctrl & 0x10) ? 0x1000 : 0x0000;
+      let v = this.v, fineY = (v >> 12) & 7, coarseX = v & 0x1F, coarseY = (v >> 5) & 0x1F, nt = (v >> 10) & 3;
+      let screenX = -this.x;
+      for (let tIdx = 0; tIdx < 33; tIdx++) {
+        const ntAddr = 0x2000 | (nt << 10) | (coarseY << 5) | coarseX;
+        const tileId = this.vram[this.mapNametable(ntAddr)];
+        const attrAddr = 0x23C0 | (nt << 10) | ((coarseY >> 2) << 3) | (coarseX >> 2);
+        const attrByte = this.vram[this.mapNametable(attrAddr)];
+        const palBase = ((attrByte >> (((coarseY & 2) << 1) | (coarseX & 2))) & 3) << 2;
+        const patAddr = bgPatBase + (tileId << 4) + fineY;
+        const lo = this.nes.cart.ppuRead(patAddr), hi = this.nes.cart.ppuRead(patAddr + 8);
+        for (let bit = 7; bit >= 0; bit--) {
+          if (screenX >= 0 && screenX < 256 && (screenX >= 8 || showBgL)) {
+            const pix = ((lo >> bit) & 1) | (((hi >> bit) & 1) << 1);
+            if (pix !== 0) {
+              this.bgOpaque[screenX] = 1;
+              this.fb[rowOff + screenX] = NES_PALETTE[this.paletteRam[palBase | pix] & 0x3F];
+            }
+          }
+          screenX++;
+        }
+        if (++coarseX === 32) { coarseX = 0; nt ^= 1; }
+      }
+    }
+
+    if (showSp) {
+      const tall = (this.ctrl & 0x20) !== 0, spH = tall ? 16 : 8;
+      const spPatBase = (this.ctrl & 0x08) ? 0x1000 : 0x0000;
+      let count = 0;
+      for (let i = 63; i >= 0; i--) {
+        const sy = this.oam[i * 4] + 1;
+        if (y < sy || y >= sy + spH) continue;
+        count++;
+        const tile = this.oam[i * 4 + 1], attr = this.oam[i * 4 + 2], sx = this.oam[i * 4 + 3];
+        const flipH = (attr & 0x40) !== 0, flipV = (attr & 0x80) !== 0, behindBg = (attr & 0x20) !== 0;
+        const palBase = 0x10 | ((attr & 3) << 2);
+        let row = y - sy; if (flipV) row = spH - 1 - row;
+        const patAddr = tall ? (((tile & 1) ? 0x1000 : 0) + (((tile & 0xFE) + (row >= 8 ? 1 : 0)) << 4) + (row & 7))
+                             : (spPatBase + (tile << 4) + row);
+        const lo = this.nes.cart.ppuRead(patAddr), hi = this.nes.cart.ppuRead(patAddr + 8);
+        for (let px = 0; px < 8; px++) {
+          const dx = sx + px;
+          if (dx >= 256 || (dx < 8 && !showSpL)) continue;
+          const bit = flipH ? px : (7 - px);
+          const pix = ((lo >> bit) & 1) | (((hi >> bit) & 1) << 1);
+          if (pix === 0) continue;
+          if (i === 0 && showBg && this.bgOpaque[dx] && dx < 255) this.status |= 0x40;
+          if (!behindBg || !this.bgOpaque[dx]) this.fb[rowOff + dx] = NES_PALETTE[this.paletteRam[palBase | pix] & 0x3F];
+        }
+      }
+      if (count > 8) this.status |= 0x20;
+    }
+
+    if (showBg || showSp) { this.incY(); this.copyX(); this.nes.cart.clockScanline(); }
+  }
+}
+
+/* ============================================================================
+   8. RICOH 2A03 / 6502 CPU (SAFE INITIALIZATION — NEVER READS WITHOUT CART)
+   ============================================================================ */
+class CPU {
+  constructor(nes) {
+    this.nes = nes;
+    this.A = 0; this.X = 0; this.Y = 0; this.SP = 0xFD; this.P = 0x24;
+    this.PC = 0x8000; this.cycles = 0; this.stall = 0;
+  }
+  reset() {
+    this.A = 0; this.X = 0; this.Y = 0; this.SP = 0xFD; this.P = 0x24;
+    this.PC = this.nes.cart ? this.read16(0xFFFC) : 0x8000;
+    this.cycles = 0; this.stall = 0;
+  }
+  read(a) { return this.nes.cpuRead(a & 0xFFFF); }
+  write(a, v) { this.nes.cpuWrite(a & 0xFFFF, v & 0xFF); }
+  read16(a) { return this.read(a) | (this.read((a + 1) & 0xFFFF) << 8); }
+  read16Bug(a) { return this.read(a) | (this.read((a & 0xFF00) | ((a + 1) & 0xFF)) << 8); }
+  push(v) { this.write(0x100 | this.SP, v); this.SP = (this.SP - 1) & 0xFF; }
+  pop() { this.SP = (this.SP + 1) & 0xFF; return this.read(0x100 | this.SP); }
+  setZN(v) { v &= 0xFF; this.P = (this.P & ~0x82) | (v === 0 ? 2 : 0) | (v & 0x80); return v; }
+  nmi() { this.push(this.PC >> 8); this.push(this.PC & 0xFF); this.push((this.P & ~0x10) | 0x20); this.P |= 4; this.PC = this.read16(0xFFFA); this.cycles += 7; }
+  irq() { if (this.P & 4) return; this.push(this.PC >> 8); this.push(this.PC & 0xFF); this.push((this.P & ~0x10) | 0x20); this.P |= 4; this.PC = this.read16(0xFFFE); this.cycles += 7; }
+  imm() { const a = this.PC; this.PC = (this.PC + 1) & 0xFFFF; return a; }
+  zp()  { const a = this.read(this.PC); this.PC = (this.PC + 1) & 0xFFFF; return a; }
+  zpx() { return (this.zp() + this.X) & 0xFF; }
+  zpy() { return (this.zp() + this.Y) & 0xFF; }
+  abs() { const a = this.read16(this.PC); this.PC = (this.PC + 2) & 0xFFFF; return a; }
+  abx(p = 0) { const b = this.abs(), a = (b + this.X) & 0xFFFF; if (p && (b & 0xFF00) !== (a & 0xFF00)) this.cycles++; return a; }
+  aby(p = 0) { const b = this.abs(), a = (b + this.Y) & 0xFFFF; if (p && (b & 0xFF00) !== (a & 0xFF00)) this.cycles++; return a; }
+  izx() { const p = (this.zp() + this.X) & 0xFF; return this.read(p) | (this.read((p + 1) & 0xFF) << 8); }
+  izy(p = 0) { const z = this.zp(), b = this.read(z) | (this.read((z + 1) & 0xFF) << 8), a = (b + this.Y) & 0xFFFF; if (p && (b & 0xFF00) !== (a & 0xFF00)) this.cycles++; return a; }
+  branch(cond) {
+    const off = this.read(this.PC); this.PC = (this.PC + 1) & 0xFFFF;
+    if (cond) {
+      const next = (this.PC + (off < 128 ? off : off - 256)) & 0xFFFF;
+      this.cycles += ((this.PC & 0xFF00) !== (next & 0xFF00)) ? 2 : 1;
+      this.PC = next;
+    }
+  }
+  adc(v) {
+    const s = this.A + v + (this.P & 1), ov = (~(this.A ^ v) & (this.A ^ s) & 0x80) !== 0;
+    this.P = (this.P & ~0x41) | (s > 0xFF ? 1 : 0) | (ov ? 0x40 : 0);
+    this.A = this.setZN(s);
+  }
+  cmp(r, v) { this.P = (this.P & ~1) | (r >= v ? 1 : 0); this.setZN(r - v); }
+
+  step() {
+    if (this.stall > 0) { this.stall--; return 1; }
+    const sc = this.cycles, op = this.read(this.PC);
+    this.PC = (this.PC + 1) & 0xFFFF;
+    let a, v, c;
+    switch (op) {
+      case 0xA9: this.A = this.setZN(this.read(this.imm())); this.cycles += 2; break;
+      case 0xA5: this.A = this.setZN(this.read(this.zp())); this.cycles += 3; break;
+      case 0xB5: this.A = this.setZN(this.read(this.zpx())); this.cycles += 4; break;
+      case 0xAD: this.A = this.setZN(this.read(this.abs())); this.cycles += 4; break;
+      case 0xBD: this.A = this.setZN(this.read(this.abx(1))); this.cycles += 4; break;
+      case 0xB9: this.A = this.setZN(this.read(this.aby(1))); this.cycles += 4; break;
+      case 0xA1: this.A = this.setZN(this.read(this.izx())); this.cycles += 6; break;
+      case 0xB1: this.A = this.setZN(this.read(this.izy(1))); this.cycles += 5; break;
+      case 0xA2: this.X = this.setZN(this.read(this.imm())); this.cycles += 2; break;
+      case 0xA6: this.X = this.setZN(this.read(this.zp())); this.cycles += 3; break;
+      case 0xB6: this.X = this.setZN(this.read(this.zpy())); this.cycles += 4; break;
+      case 0xAE: this.X = this.setZN(this.read(this.abs())); this.cycles += 4; break;
+      case 0xBE: this.X = this.setZN(this.read(this.aby(1))); this.cycles += 4; break;
+      case 0xA0: this.Y = this.setZN(this.read(this.imm())); this.cycles += 2; break;
+      case 0xA4: this.Y = this.setZN(this.read(this.zp())); this.cycles += 3; break;
+      case 0xB4: this.Y = this.setZN(this.read(this.zpx())); this.cycles += 4; break;
+      case 0xAC: this.Y = this.setZN(this.read(this.abs())); this.cycles += 4; break;
+      case 0xBC: this.Y = this.setZN(this.read(this.abx(1))); this.cycles += 4; break;
+      case 0x85: this.write(this.zp(), this.A); this.cycles += 3; break;
+      case 0x95: this.write(this.zpx(), this.A); this.cycles += 4; break;
+      case 0x8D: this.write(this.abs(), this.A); this.cycles += 4; break;
+      case 0x9D: this.write(this.abx(), this.A); this.cycles += 5; break;
+      case 0x99: this.write(this.aby(), this.A); this.cycles += 5; break;
+      case 0x81: this.write(this.izx(), this.A); this.cycles += 6; break;
+      case 0x91: this.write(this.izy(), this.A); this.cycles += 6; break;
+      case 0x86: this.write(this.zp(), this.X); this.cycles += 3; break;
+      case 0x96: this.write(this.zpy(), this.X); this.cycles += 4; break;
+      case 0x8E: this.write(this.abs(), this.X); this.cycles += 4; break;
+      case 0x84: this.write(this.zp(), this.Y); this.cycles += 3; break;
+      case 0x94: this.write(this.zpx(), this.Y); this.cycles += 4; break;
+      case 0x8C: this.write(this.abs(), this.Y); this.cycles += 4; break;
+      case 0xAA: this.X = this.setZN(this.A); this.cycles += 2; break;
+      case 0xA8: this.Y = this.setZN(this.A); this.cycles += 2; break;
+      case 0x8A: this.A = this.setZN(this.X); this.cycles += 2; break;
+      case 0x98: this.A = this.setZN(this.Y); this.cycles += 2; break;
+      case 0xBA: this.X = this.setZN(this.SP); this.cycles += 2; break;
+      case 0x9A: this.SP = this.X; this.cycles += 2; break;
+      case 0x48: this.push(this.A); this.cycles += 3; break;
+      case 0x08: this.push(this.P | 0x30); this.cycles += 3; break;
+      case 0x68: this.A = this.setZN(this.pop()); this.cycles += 4; break;
+      case 0x28: this.P = (this.pop() & ~0x10) | 0x20; this.cycles += 4; break;
+      case 0x29: this.A = this.setZN(this.A & this.read(this.imm())); this.cycles += 2; break;
+      case 0x25: this.A = this.setZN(this.A & this.read(this.zp())); this.cycles += 3; break;
+      case 0x35: this.A = this.setZN(this.A & this.read(this.zpx())); this.cycles += 4; break;
+      case 0x2D: this.A = this.setZN(this.A & this.read(this.abs())); this.cycles += 4; break;
+      case 0x3D: this.A = this.setZN(this.A & this.read(this.abx(1))); this.cycles += 4; break;
+      case 0x39: this.A = this.setZN(this.A & this.read(this.aby(1))); this.cycles += 4; break;
+      case 0x21: this.A = this.setZN(this.A & this.read(this.izx())); this.cycles += 6; break;
+      case 0x31: this.A = this.setZN(this.A & this.read(this.izy(1))); this.cycles += 5; break;
+      case 0x09: this.A = this.setZN(this.A | this.read(this.imm())); this.cycles += 2; break;
+      case 0x05: this.A = this.setZN(this.A | this.read(this.zp())); this.cycles += 3; break;
+      case 0x15: this.A = this.setZN(this.A | this.read(this.zpx())); this.cycles += 4; break;
+      case 0x0D: this.A = this.setZN(this.A | this.read(this.abs())); this.cycles += 4; break;
+      case 0x1D: this.A = this.setZN(this.A | this.read(this.abx(1))); this.cycles += 4; break;
+      case 0x19: this.A = this.setZN(this.A | this.read(this.aby(1))); this.cycles += 4; break;
+      case 0x01: this.A = this.setZN(this.A | this.read(this.izx())); this.cycles += 6; break;
+      case 0x11: this.A = this.setZN(this.A | this.read(this.izy(1))); this.cycles += 5; break;
+      case 0x49: this.A = this.setZN(this.A ^ this.read(this.imm())); this.cycles += 2; break;
+      case 0x45: this.A = this.setZN(this.A ^ this.read(this.zp())); this.cycles += 3; break;
+      case 0x55: this.A = this.setZN(this.A ^ this.read(this.zpx())); this.cycles += 4; break;
+      case 0x4D: this.A = this.setZN(this.A ^ this.read(this.abs())); this.cycles += 4; break;
+      case 0x5D: this.A = this.setZN(this.A ^ this.read(this.abx(1))); this.cycles += 4; break;
+      case 0x59: this.A = this.setZN(this.A ^ this.read(this.aby(1))); this.cycles += 4; break;
+      case 0x41: this.A = this.setZN(this.A ^ this.read(this.izx())); this.cycles += 6; break;
+      case 0x51: this.A = this.setZN(this.A ^ this.read(this.izy(1))); this.cycles += 5; break;
+      case 0x24: v = this.read(this.zp()); this.P = (this.P & ~0xC2) | (v & 0xC0) | ((this.A & v) === 0 ? 2 : 0); this.cycles += 3; break;
+      case 0x2C: v = this.read(this.abs()); this.P = (this.P & ~0xC2) | (v & 0xC0) | ((this.A & v) === 0 ? 2 : 0); this.cycles += 4; break;
+      case 0x69: this.adc(this.read(this.imm())); this.cycles += 2; break;
+      case 0x65: this.adc(this.read(this.zp())); this.cycles += 3; break;
+      case 0x75: this.adc(this.read(this.zpx())); this.cycles += 4; break;
+      case 0x6D: this.adc(this.read(this.abs())); this.cycles += 4; break;
+      case 0x7D: this.adc(this.read(this.abx(1))); this.cycles += 4; break;
+      case 0x79: this.adc(this.read(this.aby(1))); this.cycles += 4; break;
+      case 0x61: this.adc(this.read(this.izx())); this.cycles += 6; break;
+      case 0x71: this.adc(this.read(this.izy(1))); this.cycles += 5; break;
+      case 0xE9: case 0xEB: this.adc(this.read(this.imm()) ^ 0xFF); this.cycles += 2; break;
+      case 0xE5: this.adc(this.read(this.zp()) ^ 0xFF); this.cycles += 3; break;
+      case 0xF5: this.adc(this.read(this.zpx()) ^ 0xFF); this.cycles += 4; break;
+      case 0xED: this.adc(this.read(this.abs()) ^ 0xFF); this.cycles += 4; break;
+      case 0xFD: this.adc(this.read(this.abx(1)) ^ 0xFF); this.cycles += 4; break;
+      case 0xF9: this.adc(this.read(this.aby(1)) ^ 0xFF); this.cycles += 4; break;
+      case 0xE1: this.adc(this.read(this.izx()) ^ 0xFF); this.cycles += 6; break;
+      case 0xF1: this.adc(this.read(this.izy(1)) ^ 0xFF); this.cycles += 5; break;
+      case 0xC9: this.cmp(this.A, this.read(this.imm())); this.cycles += 2; break;
+      case 0xC5: this.cmp(this.A, this.read(this.zp())); this.cycles += 3; break;
+      case 0xD5: this.cmp(this.A, this.read(this.zpx())); this.cycles += 4; break;
+      case 0xCD: this.cmp(this.A, this.read(this.abs())); this.cycles += 4; break;
+      case 0xDD: this.cmp(this.A, this.read(this.abx(1))); this.cycles += 4; break;
+      case 0xD9: this.cmp(this.A, this.read(this.aby(1))); this.cycles += 4; break;
+      case 0xC1: this.cmp(this.A, this.read(this.izx())); this.cycles += 6; break;
+      case 0xD1: this.cmp(this.A, this.read(this.izy(1))); this.cycles += 5; break;
+      case 0xE0: this.cmp(this.X, this.read(this.imm())); this.cycles += 2; break;
+      case 0xE4: this.cmp(this.X, this.read(this.zp())); this.cycles += 3; break;
+      case 0xEC: this.cmp(this.X, this.read(this.abs())); this.cycles += 4; break;
+      case 0xC0: this.cmp(this.Y, this.read(this.imm())); this.cycles += 2; break;
+      case 0xC4: this.cmp(this.Y, this.read(this.zp())); this.cycles += 3; break;
+      case 0xCC: this.cmp(this.Y, this.read(this.abs())); this.cycles += 4; break;
+      case 0xE6: a = this.zp(); this.write(a, this.setZN(this.read(a) + 1)); this.cycles += 5; break;
+      case 0xF6: a = this.zpx(); this.write(a, this.setZN(this.read(a) + 1)); this.cycles += 6; break;
+      case 0xEE: a = this.abs(); this.write(a, this.setZN(this.read(a) + 1)); this.cycles += 6; break;
+      case 0xFE: a = this.abx(); this.write(a, this.setZN(this.read(a) + 1)); this.cycles += 7; break;
+      case 0xC6: a = this.zp(); this.write(a, this.setZN(this.read(a) - 1)); this.cycles += 5; break;
+      case 0xD6: a = this.zpx(); this.write(a, this.setZN(this.read(a) - 1)); this.cycles += 6; break;
+      case 0xCE: a = this.abs(); this.write(a, this.setZN(this.read(a) - 1)); this.cycles += 6; break;
+      case 0xDE: a = this.abx(); this.write(a, this.setZN(this.read(a) - 1)); this.cycles += 7; break;
+      case 0xE8: this.X = this.setZN(this.X + 1); this.cycles += 2; break;
+      case 0xCA: this.X = this.setZN(this.X - 1); this.cycles += 2; break;
+      case 0xC8: this.Y = this.setZN(this.Y + 1); this.cycles += 2; break;
+      case 0x88: this.Y = this.setZN(this.Y - 1); this.cycles += 2; break;
+      case 0x0A: this.P = (this.P & ~1) | (this.A >> 7); this.A = this.setZN(this.A << 1); this.cycles += 2; break;
+      case 0x06: a = this.zp(); v = this.read(a); this.P = (this.P & ~1) | (v >> 7); this.write(a, this.setZN(v << 1)); this.cycles += 5; break;
+      case 0x16: a = this.zpx(); v = this.read(a); this.P = (this.P & ~1) | (v >> 7); this.write(a, this.setZN(v << 1)); this.cycles += 6; break;
+      case 0x0E: a = this.abs(); v = this.read(a); this.P = (this.P & ~1) | (v >> 7); this.write(a, this.setZN(v << 1)); this.cycles += 6; break;
+      case 0x1E: a = this.abx(); v = this.read(a); this.P = (this.P & ~1) | (v >> 7); this.write(a, this.setZN(v << 1)); this.cycles += 7; break;
+      case 0x4A: this.P = (this.P & ~1) | (this.A & 1); this.A = this.setZN(this.A >> 1); this.cycles += 2; break;
+      case 0x46: a = this.zp(); v = this.read(a); this.P = (this.P & ~1) | (v & 1); this.write(a, this.setZN(v >> 1)); this.cycles += 5; break;
+      case 0x56: a = this.zpx(); v = this.read(a); this.P = (this.P & ~1) | (v & 1); this.write(a, this.setZN(v >> 1)); this.cycles += 6; break;
+      case 0x4E: a = this.abs(); v = this.read(a); this.P = (this.P & ~1) | (v & 1); this.write(a, this.setZN(v >> 1)); this.cycles += 6; break;
+      case 0x5E: a = this.abx(); v = this.read(a); this.P = (this.P & ~1) | (v & 1); this.write(a, this.setZN(v >> 1)); this.cycles += 7; break;
+      case 0x2A: c = this.P & 1; this.P = (this.P & ~1) | (this.A >> 7); this.A = this.setZN((this.A << 1) | c); this.cycles += 2; break;
+      case 0x26: a = this.zp(); v = this.read(a); c = this.P & 1; this.P = (this.P & ~1) | (v >> 7); this.write(a, this.setZN((v << 1) | c)); this.cycles += 5; break;
+      case 0x36: a = this.zpx(); v = this.read(a); c = this.P & 1; this.P = (this.P & ~1) | (v >> 7); this.write(a, this.setZN((v << 1) | c)); this.cycles += 6; break;
+      case 0x2E: a = this.abs(); v = this.read(a); c = this.P & 1; this.P = (this.P & ~1) | (v >> 7); this.write(a, this.setZN((v << 1) | c)); this.cycles += 6; break;
+      case 0x3E: a = this.abx(); v = this.read(a); c = this.P & 1; this.P = (this.P & ~1) | (v >> 7); this.write(a, this.setZN((v << 1) | c)); this.cycles += 7; break;
+      case 0x6A: c = (this.P & 1) << 7; this.P = (this.P & ~1) | (this.A & 1); this.A = this.setZN((this.A >> 1) | c); this.cycles += 2; break;
+      case 0x66: a = this.zp(); v = this.read(a); c = (this.P & 1) << 7; this.P = (this.P & ~1) | (v & 1); this.write(a, this.setZN((v >> 1) | c)); this.cycles += 5; break;
+      case 0x76: a = this.zpx(); v = this.read(a); c = (this.P & 1) << 7; this.P = (this.P & ~1) | (v & 1); this.write(a, this.setZN((v >> 1) | c)); this.cycles += 6; break;
+      case 0x6E: a = this.abs(); v = this.read(a); c = (this.P & 1) << 7; this.P = (this.P & ~1) | (v & 1); this.write(a, this.setZN((v >> 1) | c)); this.cycles += 6; break;
+      case 0x7E: a = this.abx(); v = this.read(a); c = (this.P & 1) << 7; this.P = (this.P & ~1) | (v & 1); this.write(a, this.setZN((v >> 1) | c)); this.cycles += 7; break;
+      case 0x10: this.branch((this.P & 0x80) === 0); this.cycles += 2; break;
+      case 0x30: this.branch((this.P & 0x80) !== 0); this.cycles += 2; break;
+      case 0x50: this.branch((this.P & 0x40) === 0); this.cycles += 2; break;
+      case 0x70: this.branch((this.P & 0x40) !== 0); this.cycles += 2; break;
+      case 0x90: this.branch((this.P & 0x01) === 0); this.cycles += 2; break;
+      case 0xB0: this.branch((this.P & 0x01) !== 0); this.cycles += 2; break;
+      case 0xD0: this.branch((this.P & 0x02) === 0); this.cycles += 2; break;
+      case 0xF0: this.branch((this.P & 0x02) !== 0); this.cycles += 2; break;
+      case 0x4C: this.PC = this.abs(); this.cycles += 3; break;
+      case 0x6C: this.PC = this.read16Bug(this.abs()); this.cycles += 5; break;
+      case 0x20: a = this.abs(); v = (this.PC - 1) & 0xFFFF; this.push(v >> 8); this.push(v & 0xFF); this.PC = a; this.cycles += 6; break;
+      case 0x60: a = this.pop(); this.PC = ((a | (this.pop() << 8)) + 1) & 0xFFFF; this.cycles += 6; break;
+      case 0x40: this.P = (this.pop() & ~0x10) | 0x20; a = this.pop(); this.PC = a | (this.pop() << 8); this.cycles += 6; break;
+      case 0x18: this.P &= ~0x01; this.cycles += 2; break;
+      case 0x38: this.P |=  0x01; this.cycles += 2; break;
+      case 0x58: this.P &= ~0x04; this.cycles += 2; break;
+      case 0x78: this.P |=  0x04; this.cycles += 2; break;
+      case 0xB8: this.P &= ~0x40; this.cycles += 2; break;
+      case 0xD8: this.P &= ~0x08; this.cycles += 2; break;
+      case 0xF8: this.P |=  0x08; this.cycles += 2; break;
+      case 0x00: this.PC = (this.PC + 1) & 0xFFFF; this.push(this.PC >> 8); this.push(this.PC & 0xFF); this.push(this.P | 0x30); this.P |= 4; this.PC = this.read16(0xFFFE); this.cycles += 7; break;
+      case 0xEA: case 0x1A: case 0x3A: case 0x5A: case 0x7A: case 0xDA: case 0xFA: this.cycles += 2; break;
+      case 0x80: case 0x82: case 0x89: case 0xC2: case 0xE2: case 0x04: case 0x44: case 0x64: this.PC = (this.PC + 1) & 0xFFFF; this.cycles += 3; break;
+      case 0x14: case 0x34: case 0x54: case 0x74: case 0xD4: case 0xF4: this.PC = (this.PC + 1) & 0xFFFF; this.cycles += 4; break;
+      case 0x0C: case 0x1C: case 0x3C: case 0x5C: case 0x7C: case 0xDC: case 0xFC: this.PC = (this.PC + 2) & 0xFFFF; this.cycles += 4; break;
+      default: this.cycles += 2; break;
+    }
+    return this.cycles - sc;
+  }
+}
+
+/* ============================================================================
+   9. NES SYSTEM BUS, FRAME RUNNER & SAVE STATES
+   ============================================================================ */
+class NES {
+  constructor() {
+    this.ram = new Uint8Array(2048);
+    this.cart = null;
+    this.ppu = new PPU(this);
+    this.apu = new APU();
+    this.cpu = new CPU(this);
+    this.pad1 = 0; this.pad1Shift = 0; this.strobe = 0;
+  }
+  loadCart(cart) { this.cart = cart; this.reset(); }
+  reset() {
+    if (!this.cart) return;
+    this.ram.fill(0); this.cart.initMapper();
+    this.ppu.reset(); this.apu.reset(); this.cpu.reset();
+  }
+  cpuRead(addr) {
+    if (addr < 0x2000) return this.ram[addr & 0x7FF];
+    if (addr < 0x4000) return this.ppu.cpuRead(addr & 7);
+    if (addr === 0x4015) return this.apu.readStatus();
+    if (addr === 0x4016) {
+      const bit = this.pad1Shift & 1;
+      if (!this.strobe) this.pad1Shift = (this.pad1Shift >> 1) | 0x80;
+      return bit | 0x40;
+    }
+    if (addr === 0x4017) return 0x40;
+    return this.cart ? this.cart.cpuRead(addr) : 0;
+  }
+  cpuWrite(addr, val) {
+    if (addr < 0x2000) { this.ram[addr & 0x7FF] = val; return; }
+    if (addr < 0x4000) { this.ppu.cpuWrite(addr & 7, val); return; }
+    if (addr === 0x4014) {
+      const base = val << 8;
+      for (let i = 0; i < 256; i++) this.ppu.oam[(this.ppu.oamAddr + i) & 0xFF] = this.cpuRead(base + i);
+      this.cpu.stall += 513; return;
+    }
+    if (addr === 0x4016) { this.strobe = val & 1; if (this.strobe) this.pad1Shift = this.pad1; return; }
+    if (addr < 0x4018) { this.apu.write(addr, val); return; }
+    if (this.cart) this.cart.cpuWrite(addr, val);
+  }
+  stepFrame() {
+    if (!this.cart) return;
+    let cyc = 0;
+    for (let sl = 0; sl < 262; sl++) {
+      this.ppu.scanline = sl;
+      if (sl === 0 && (this.ppu.mask & 0x18)) { this.ppu.copyX(); this.ppu.copyY(); }
+      if (sl < 240) this.ppu.renderScanline(sl);
+      else if (sl === 241) { this.ppu.status |= 0x80; if (this.ppu.ctrl & 0x80) this.ppu.nmiPending = true; }
+      else if (sl === 261) this.ppu.status &= ~0xE0;
+      cyc += 113.667;
+      while (cyc >= 1) {
+        if (this.ppu.nmiPending) { this.ppu.nmiPending = false; this.cpu.nmi(); }
+        else if (this.cart.m.irqPending) { this.cart.m.irqPending = false; this.cpu.irq(); }
+        cyc -= this.cpu.step();
+      }
+    }
+    this.apu.renderFrame();
+  }
+  saveState() {
+    const a = u => Array.from(u);
+    return {
+      ram: a(this.ram), prgRam: a(this.cart.prgRam),
+      chrRam: this.cart.chrRam ? a(this.cart.chr) : null,
+      prgMap: [...this.cart.prgMap], chrMap: [...this.cart.chrMap],
+      mirror: this.cart.mirror, chrWP: this.cart.chrWriteProtect,
+      m: { ...this.cart.m, regs: a(this.cart.m.regs) },
+      cpu: { A:this.cpu.A, X:this.cpu.X, Y:this.cpu.Y, SP:this.cpu.SP, P:this.cpu.P, PC:this.cpu.PC, cycles:this.cpu.cycles },
+      ppu: {
+        vram: a(this.ppu.vram), pal: a(this.ppu.paletteRam), oam: a(this.ppu.oam),
+        ctrl:this.ppu.ctrl, mask:this.ppu.mask, status:this.ppu.status, oamAddr:this.ppu.oamAddr,
+        v:this.ppu.v, t:this.ppu.t, x:this.ppu.x, w:this.ppu.w, readBuf:this.ppu.readBuf
+      }
+    };
+  }
+  loadState(st) {
+    this.ram.set(st.ram); this.cart.prgRam.set(st.prgRam);
+    if (st.chrRam && this.cart.chrRam) this.cart.chr.set(st.chrRam);
+    this.cart.prgMap = [...st.prgMap]; this.cart.chrMap = [...st.chrMap];
+    this.cart.mirror = st.mirror; this.cart.chrWriteProtect = !!st.chrWP;
+    Object.assign(this.cart.m, st.m); this.cart.m.regs = new Uint8Array(st.m.regs);
+    Object.assign(this.cpu, st.cpu);
+    this.ppu.vram.set(st.ppu.vram); this.ppu.paletteRam.set(st.ppu.pal); this.ppu.oam.set(st.ppu.oam);
+    this.ppu.ctrl = st.ppu.ctrl; this.ppu.mask = st.ppu.mask; this.ppu.status = st.ppu.status;
+    this.ppu.oamAddr = st.ppu.oamAddr; this.ppu.v = st.ppu.v; this.ppu.t = st.ppu.t;
+    this.ppu.x = st.ppu.x; this.ppu.w = st.ppu.w; this.ppu.readBuf = st.ppu.readBuf;
+  }
+}
+
+/* ============================================================================
+   10. REAL-TIME GPU WEBGL HD UPSCALER (xBR-HD, BLOOM, SCALE2X, CRT, CRISP)
+       WITH SEAMLESS 2D CANVAS FALLBACK
+   ============================================================================ */
+class HDRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.gl = null;
+    this.ctx2d = null;
+    this.modeMap = { xbr: 0, bloom: 1, scale2x: 2, crt: 3, crisp: 4 };
+    this.initWebGL() || this.init2DFallback();
+  }
+
+  initWebGL() {
+    let gl = null;
+    try {
+      gl = this.canvas.getContext('webgl', { alpha: false, antialias: false, preserveDrawingBuffer: false })
+        || this.canvas.getContext('experimental-webgl', { alpha: false, antialias: false });
+    } catch { return false; }
+    if (!gl) return false;
+
+    const vsSrc = `
+      attribute vec2 a_pos;
+      varying vec2 v_uv;
+      void main() {
+        v_uv = vec2(a_pos.x * 0.5 + 0.5, 0.5 - a_pos.y * 0.5);
+        gl_Position = vec4(a_pos, 0.0, 1.0);
+      }
+    `;
+
+    // Real-time GPU xBR-HD, Vibrant+Bloom, Scale2x, CRT Trinitron & Crisp Fragment Shader
+    const fsSrc = `
+      precision highp float;
+      uniform sampler2D u_tex;
+      uniform vec2 u_texSize;
+      uniform vec2 u_outSize;
+      uniform int u_mode;
+      varying vec2 v_uv;
+
+      vec3 fetch(vec2 tc, vec2 off) {
+        return texture2D(u_tex, clamp(tc + off / u_texSize, vec2(0.001), vec2(0.999))).rgb;
+      }
+
+      // Perceptual YUV-weighted color distance
+      float df(vec3 a, vec3 b) {
+        vec3 d = abs(a - b);
+        float y = dot(d, vec3(0.299, 0.587, 0.114));
+        float u = abs(dot(a - b, vec3(-0.169, -0.331, 0.500)));
+        float v = abs(dot(a - b, vec3(0.500, -0.419, -0.081)));
+        return y * 48.0 + u * 7.0 + v * 6.0;
+      }
+
+      // Edge-aware xBR-HD diagonal & curve interpolation
+      vec3 sampleXBR(vec2 uv) {
+        vec2 p = uv * u_texSize;
+        vec2 tc = (floor(p) + 0.5) / u_texSize;
+        vec2 f = fract(p);
+
+        vec3 A = fetch(tc, vec2(-1.0, -1.0));
+        vec3 B = fetch(tc, vec2( 0.0, -1.0));
+        vec3 C = fetch(tc, vec2( 1.0, -1.0));
+        vec3 D = fetch(tc, vec2(-1.0,  0.0));
+        vec3 E = fetch(tc, vec2( 0.0,  0.0));
+        vec3 F = fetch(tc, vec2( 1.0,  0.0));
+        vec3 G = fetch(tc, vec2(-1.0,  1.0));
+        vec3 H = fetch(tc, vec2( 0.0,  1.0));
+        vec3 I = fetch(tc, vec2( 1.0,  1.0));
+
+        vec3 B1 = fetch(tc, vec2( 0.0, -2.0));
+        vec3 D0 = fetch(tc, vec2(-2.0,  0.0));
+        vec3 F4 = fetch(tc, vec2( 2.0,  0.0));
+        vec3 H5 = fetch(tc, vec2( 0.0,  2.0));
+
+        // Corner edge weights (SE, SW, NE, NW)
+        float wSE_d = df(E, C) + df(E, G) + df(I, H5) + df(I, F4) + 4.0 * df(H, F);
+        float wSE_e = df(H, D) + df(H, I) + df(F, B)  + df(F, I)  + 4.0 * df(E, I);
+        float wSW_d = df(E, A) + df(E, I) + df(G, H5) + df(G, D0) + 4.0 * df(H, D);
+        float wSW_e = df(H, F) + df(H, G) + df(D, B)  + df(D, G)  + 4.0 * df(E, G);
+        float wNE_d = df(E, A) + df(E, I) + df(C, B1) + df(C, F4) + 4.0 * df(B, F);
+        float wNE_e = df(B, D) + df(B, C) + df(F, H)  + df(F, C)  + 4.0 * df(E, C);
+        float wNW_d = df(E, C) + df(E, G) + df(A, B1) + df(A, D0) + 4.0 * df(B, D);
+        float wNW_e = df(B, F) + df(B, A) + df(D, H)  + df(D, A)  + 4.0 * df(E, A);
+
+        vec3 res = E;
+        float aa = max(0.08, 1.35 * (u_texSize.y / max(u_outSize.y, 240.0)));
+
+        // SE corner (f.x + f.y > 1.5)
+        if (f.x >= 0.5 && f.y >= 0.5 && wSE_d < wSE_e && df(H, F) < 12.0 && (df(E, H) > 2.0 || df(E, F) > 2.0)) {
+          vec3 blendCol = (df(E, F) <= df(E, H)) ? F : H;
+          float k = smoothstep(1.5 - aa, 1.5 + aa, f.x + f.y);
+          res = mix(res, blendCol, k);
+        }
+        // SW corner ((1-f.x) + f.y > 1.5)
+        if (f.x < 0.5 && f.y >= 0.5 && wSW_d < wSW_e && df(H, D) < 12.0 && (df(E, H) > 2.0 || df(E, D) > 2.0)) {
+          vec3 blendCol = (df(E, D) <= df(E, H)) ? D : H;
+          float k = smoothstep(1.5 - aa, 1.5 + aa, (1.0 - f.x) + f.y);
+          res = mix(res, blendCol, k);
+        }
+        // NE corner (f.x + (1-f.y) > 1.5)
+        if (f.x >= 0.5 && f.y < 0.5 && wNE_d < wNE_e && df(B, F) < 12.0 && (df(E, B) > 2.0 || df(E, F) > 2.0)) {
+          vec3 blendCol = (df(E, F) <= df(E, B)) ? F : B;
+          float k = smoothstep(1.5 - aa, 1.5 + aa, f.x + (1.0 - f.y));
+          res = mix(res, blendCol, k);
+        }
+        // NW corner ((1-f.x) + (1-f.y) > 1.5)
+        if (f.x < 0.5 && f.y < 0.5 && wNW_d < wNW_e && df(B, D) < 12.0 && (df(E, B) > 2.0 || df(E, D) > 2.0)) {
+          vec3 blendCol = (df(E, D) <= df(E, B)) ? D : B;
+          float k = smoothstep(1.5 - aa, 1.5 + aa, (1.0 - f.x) + (1.0 - f.y));
+          res = mix(res, blendCol, k);
+        }
+        return res;
+      }
+
+      // Scale2x / EPX edge-preserving pixel art scaler
+      vec3 sampleScale2x(vec2 uv) {
+        vec2 p = uv * u_texSize;
+        vec2 tc = (floor(p) + 0.5) / u_texSize;
+        vec2 f = fract(p);
+        vec3 B = fetch(tc, vec2( 0.0, -1.0));
+        vec3 D = fetch(tc, vec2(-1.0,  0.0));
+        vec3 E = fetch(tc, vec2( 0.0,  0.0));
+        vec3 F = fetch(tc, vec2( 1.0,  0.0));
+        vec3 H = fetch(tc, vec2( 0.0,  1.0));
+        bool bh = df(B, H) > 2.5;
+        bool df_ = df(D, F) > 2.5;
+        if (bh && df_) {
+          if (f.x < 0.5 && f.y < 0.5 && df(D, B) < 2.5) return D;
+          if (f.x >= 0.5 && f.y < 0.5 && df(B, F) < 2.5) return F;
+          if (f.x < 0.5 && f.y >= 0.5 && df(D, H) < 2.5) return D;
+          if (f.x >= 0.5 && f.y >= 0.5 && df(H, F) < 2.5) return F;
+        }
+        return E;
+      }
+
+      vec3 gradeVibrance(vec3 col, float sat, float con) {
+        col = clamp((col - 0.5) * con + 0.5, 0.0, 1.0);
+        float luma = dot(col, vec3(0.299, 0.587, 0.114));
+        return clamp(mix(vec3(luma), col, sat), 0.0, 1.0);
+      }
+
+      void main() {
+        if (u_mode == 4) {
+          // Pixel Crisp
+          vec3 col = texture2D(u_tex, v_uv).rgb;
+          gl_FragColor = vec4(gradeVibrance(col, 1.08, 1.04), 1.0);
+          return;
+        }
+        if (u_mode == 2) {
+          // Scale2x HD
+          vec3 col = sampleScale2x(v_uv);
+          gl_FragColor = vec4(gradeVibrance(col, 1.10, 1.05), 1.0);
+          return;
+        }
+        if (u_mode == 3) {
+          // HD CRT Trinitron: gentle curvature, scanlines, aperture grille & bloom
+          vec2 c = v_uv * 2.0 - 1.0;
+          c *= 1.0 + vec2(c.y * c.y, c.x * c.x) * 0.045;
+          vec2 cuv = c * 0.5 + 0.5;
+          if (cuv.x < 0.0 || cuv.x > 1.0 || cuv.y < 0.0 || cuv.y > 1.0) {
+            gl_FragColor = vec4(0.015, 0.02, 0.035, 1.0);
+            return;
+          }
+          vec3 col = sampleXBR(cuv);
+          float scan = 0.84 + 0.16 * sin(cuv.y * u_texSize.y * 6.2831853);
+          float grille = 0.94 + 0.06 * sin(gl_FragCoord.x * 2.094);
+          vec3 bloom = (fetch(cuv, vec2(-1.0,0.0)) + fetch(cuv, vec2(1.0,0.0)) + fetch(cuv, vec2(0.0,-1.0)) + fetch(cuv, vec2(0.0,1.0))) * 0.25;
+          col = col * scan * grille + max(bloom - 0.55, 0.0) * 0.28;
+          float vig = 1.0 - dot(c * 0.45, c * 0.45);
+          gl_FragColor = vec4(gradeVibrance(col * clamp(vig, 0.55, 1.08), 1.16, 1.08), 1.0);
+          return;
+        }
+        if (u_mode == 1) {
+          // HD Vibrant + Bloom
+          vec3 col = sampleXBR(v_uv);
+          vec3 b = vec3(0.0);
+          b += fetch(v_uv, vec2(-1.5, -1.5)) + fetch(v_uv, vec2(0.0, -1.5)) + fetch(v_uv, vec2(1.5, -1.5));
+          b += fetch(v_uv, vec2(-1.5,  0.0)) + fetch(v_uv, vec2(0.0,  0.0)) + fetch(v_uv, vec2(1.5,  0.0));
+          b += fetch(v_uv, vec2(-1.5,  1.5)) + fetch(v_uv, vec2(0.0,  1.5)) + fetch(v_uv, vec2(1.5,  1.5));
+          b /= 9.0;
+          vec3 hi = max(b - 0.56, 0.0) * 0.55;
+          gl_FragColor = vec4(gradeVibrance(col + hi, 1.22, 1.09), 1.0);
+          return;
+        }
+        // Default u_mode == 0: xBR-HD
+        vec3 col = sampleXBR(v_uv);
+        gl_FragColor = vec4(gradeVibrance(col, 1.14, 1.06), 1.0);
+      }
+    `;
+
+    const compile = (type, src) => {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { gl.deleteShader(sh); return null; }
+      return sh;
+    };
+    const vs = compile(gl.VERTEX_SHADER, vsSrc);
+    const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) return false;
+
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs); gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;
+
+    this.gl = gl;
+    this.prog = prog;
+    gl.useProgram(prog);
+
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+    const locPos = gl.getAttribLocation(prog, 'a_pos');
+    gl.enableVertexAttribArray(locPos);
+    gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
+
+    this.tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 240, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(256 * 240 * 4));
+
+    this.uTexSize = gl.getUniformLocation(prog, 'u_texSize');
+    this.uOutSize = gl.getUniformLocation(prog, 'u_outSize');
+    this.uMode    = gl.getUniformLocation(prog, 'u_mode');
+    gl.uniform2f(this.uTexSize, 256, 240);
+    return true;
+  }
+
+  init2DFallback() {
+    this.ctx2d = this.canvas.getContext('2d', { alpha: false });
+    this.offCv = document.createElement('canvas');
+    this.offCv.width = 256; this.offCv.height = 240;
+    this.offCtx = this.offCv.getContext('2d');
+    this.offImg = this.offCtx.createImageData(256, 240);
+    this.offU32 = new Uint32Array(this.offImg.data.buffer);
+  }
+
+  render(ppu, filterName, aspectMode) {
+    const cw = this.canvas.width, ch = this.canvas.height;
+    let dw, dh;
+    if (aspectMode === '16:9') { dw = cw; dh = ch; }
+    else if (aspectMode === '1:1') {
+      const s = Math.max(1, Math.floor(Math.min(cw / 256, ch / 240)));
+      dw = 256 * s; dh = 240 * s;
+    } else {
+      const target = 4 / 3;
+      if (cw / ch > target) { dh = ch; dw = Math.round(ch * target); }
+      else { dw = cw; dh = Math.round(cw / target); }
+    }
+    const dx = Math.floor((cw - dw) / 2), dy = Math.floor((ch - dh) / 2);
+
+    if (this.gl) {
+      const gl = this.gl;
+      gl.viewport(0, 0, cw, ch);
+      gl.clearColor(0.016, 0.024, 0.043, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (!ppu) return;
+
+      gl.bindTexture(gl.TEXTURE_2D, this.tex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 240, gl.RGBA, gl.UNSIGNED_BYTE, ppu.fbBytes);
+      gl.viewport(dx, dy, dw, dh);
+      gl.uniform2f(this.uOutSize, dw, dh);
+      gl.uniform1i(this.uMode, this.modeMap[filterName] ?? 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      return;
+    }
+
+    // Seamless 2D Canvas fallback
+    const ctx = this.ctx2d;
+    ctx.fillStyle = '#04060b';
+    ctx.fillRect(0, 0, cw, ch);
+    if (!ppu) return;
+    this.offU32.set(ppu.fb);
+    this.offCtx.putImageData(this.offImg, 0, 0);
+    ctx.save();
+    ctx.imageSmoothingEnabled = (filterName === 'xbr' || filterName === 'bloom');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.filter = filterName === 'bloom' ? 'contrast(1.1) saturate(1.22)' : 'contrast(1.06) saturate(1.12)';
+    ctx.drawImage(this.offCv, 0, 0, 256, 240, dx, dy, dw, dh);
+    ctx.filter = 'none';
+    if (filterName === 'crt') {
+      const step = Math.max(2, Math.round(dh / 240));
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      for (let y = dy; y < dy + dh; y += step) ctx.fillRect(dx, y, dw, Math.max(1, Math.floor(step * 0.42)));
+    }
+    ctx.restore();
+  }
+}
+
+/* ============================================================================
+   11. APPLICATION CONTROLLER, INPUTS & 1-CLICK HD HTML CONVERTER
+   ============================================================================ */
+const nes = new NES();
+const display = document.getElementById('display');
+const renderer = new HDRenderer(display);
+
+let running = false, paused = false, fastForward = false, frameCount = 0;
+let videoFilter = EMBEDDED_DEFAULT_FILTER || 'xbr';
+let aspectMode = '4:3';
+let currentRomBytes = null, currentRomName = '';
+const memStates = {};
+
+const toastEl = document.getElementById('toast');
+const standby = document.getElementById('standby');
+const dropZone = document.getElementById('drop-zone');
+const romBadge = document.getElementById('rom-badge');
+const romNameEl = document.getElementById('rom-name');
+const romMetaEl = document.getElementById('rom-meta');
+const pwrLed = document.getElementById('pwr-led');
+const pauseBanner = document.getElementById('pause-banner');
+const touchControls = document.getElementById('touch-controls');
+const audioBanner = document.getElementById('audio-banner');
+
+const btnExport = document.getElementById('btn-export');
+const btnExportPause = document.getElementById('btn-export-pause');
+const btnReset = document.getElementById('btn-reset');
+const btnPause = document.getElementById('btn-pause');
+const btnFF = document.getElementById('btn-ff');
+const btnEject = document.getElementById('btn-eject');
+const btnSave = document.getElementById('btn-save');
+const btnRestore = document.getElementById('btn-restore');
+const selSlot = document.getElementById('sel-slot');
+const selFilter = document.getElementById('sel-filter');
+const selAspect = document.getElementById('sel-aspect');
+
+let toastTimer = 0;
+function showToast(msg, dur = 2.8) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  toastTimer = dur;
+}
+
+function resizeDisplay() {
+  const r = display.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  display.width = Math.max(256, Math.round((r.width || 256) * dpr));
+  display.height = Math.max(240, Math.round((r.height || 240) * dpr));
+}
+window.addEventListener('resize', resizeDisplay);
+new ResizeObserver(resizeDisplay).observe(display);
+
+function unlockAudioFromGesture() {
+  if (nes.apu.initAudio()) audioBanner.classList.remove('show');
+}
+audioBanner.addEventListener('click', () => {
+  unlockAudioFromGesture();
+  audioBanner.classList.remove('show');
+  showToast('Audio Enabled');
+});
+
+function setConsoleControlsEnabled(on) {
+  [btnExport, btnReset, btnPause, btnFF, btnEject, btnSave, btnRestore].forEach(b => b.disabled = !on);
+  pwrLed.classList.toggle('on', on);
+  romBadge.classList.toggle('visible', on);
+  standby.hidden = on;
+}
+
+function bootRomBytes(romBytes, romName, isAutoBoot = false) {
+  const cart = new Cartridge(romBytes, romName);
+  currentRomBytes = romBytes;
+  currentRomName = romName;
+  nes.loadCart(cart);
+  running = true; paused = false;
+  pauseBanner.classList.remove('show');
+  setConsoleControlsEnabled(true);
+
+  const mirName = ['H','V','1A','1B','4S'][cart.mirror] || 'H';
+  const gpuTag = renderer.gl ? 'WebGL' : '2D';
+  romNameEl.textContent = romName;
+  romMetaEl.textContent = `M${cart.mapperId} · ${cart.prg.length >> 10}K · ${mirName} · ${gpuTag}`;
+  resizeDisplay();
+
+  if (isAutoBoot) {
+    const audioReady = nes.apu.initAudio();
+    if (!audioReady) audioBanner.classList.add('show');
+    showToast(`HD Mode Ready · ${romName}`, 3.0);
+  } else if (cart.unknownMapper) {
+    showToast(`Mapper ${cart.mapperId}: running Multicart fallback`, 3.6);
+  } else {
+    showToast(`Loaded ${romName} (Mapper ${cart.mapperId}) · Ready for HD Export!`, 3.2);
+  }
+}
+
+async function handleFile(file) {
+  if (!file) return;
+  unlockAudioFromGesture();
+  try {
+    const buf = await file.arrayBuffer();
+    const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+    const isZip = head.length >= 2 && head[0] === 0x50 && head[1] === 0x4B;
+    const isNes = head.length >= 4 && head[0] === 0x4E && head[1] === 0x45 && head[2] === 0x53 && head[3] === 0x1A;
+
+    if (isZip) {
+      showToast('Extracting .nes ROM from ZIP...');
+      const extracted = await extractNesFromZip(buf);
+      bootRomBytes(extracted.data, extracted.name.split('/').pop(), false);
+    } else if (isNes) {
+      bootRomBytes(new Uint8Array(buf), file.name, false);
+    } else {
+      throw new Error('Please choose a .nes ROM or .zip archive containing a .nes file');
+    }
+  } catch (err) {
+    showToast('Load Error: ' + (err.message || err), 4.2);
+  }
+}
+
+// 1-Click "Export to Standalone HD HTML" Converter
+function exportStandaloneHDHtml() {
+  if (!currentRomBytes || !currentRomName) {
+    showToast('Load a ROM or Demo first before exporting');
+    return;
+  }
+  try {
+    showToast('Building standalone HD HTML file...', 2.0);
+    const b64 = uint8ToBase64Chunked(currentRomBytes);
+    const cleanBase = currentRomName.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'NES_Game';
+    const outFilename = cleanBase + '-HD.html';
+
+    const replacement =
+      '/*__EMBEDDED_ROM_START__*/\n' +
+      'const EMBEDDED_ROM_B64 = "' + b64 + '";\n' +
+      'const EMBEDDED_ROM_NAME = ' + JSON.stringify(currentRomName) + ';\n' +
+      'const EMBEDDED_DEFAULT_FILTER = ' + JSON.stringify(videoFilter) + ';\n' +
+      '/*__EMBEDDED_ROM_END__*/';
+
+    const markerRegex = /\/\*__EMBEDDED_ROM_START__\*\/[\s\S]*?\/\*__EMBEDDED_ROM_END__\*\//;
+    if (!markerRegex.test(PRISTINE_HTML)) {
+      throw new Error('Template export markers not found');
+    }
+    const exportedHtml = PRISTINE_HTML.replace(markerRegex, () => replacement);
+    const blob = new Blob([exportedHtml], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = outFilename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+
+    const kb = Math.round(blob.size / 1024);
+    showToast(`Exported ${outFilename} (${kb} KB) — open it anytime to play directly in HD!`, 4.5);
+  } catch (err) {
+    showToast('Export Error: ' + (err.message || err), 4.0);
+  }
+}
+
+btnExport.addEventListener('click', exportStandaloneHDHtml);
+btnExportPause.addEventListener('click', exportStandaloneHDHtml);
+
+// Bind all 3 unobstructed native <input type="file"> overlays
+['file-top', 'file-drop', 'file-hero'].forEach(id => {
+  const inp = document.getElementById(id);
+  if (!inp) return;
+  inp.addEventListener('change', async e => {
+    const f = e.target.files && e.target.files[0];
+    if (f) await handleFile(f);
+    e.target.value = '';
+  });
+});
+
+// Built-in Demo ROM button
+document.getElementById('btn-demo').addEventListener('click', () => {
+  unlockAudioFromGesture();
+  bootRomBytes(buildBuiltInDemoRom(), 'Built-in 6502 HD Demo.nes', false);
+  showToast('Demo Active · Move: D-Pad · A/B: Sound · Start: Scroll · Try Export HD HTML!', 4.0);
+});
+
+// Drag & Drop support
+['dragenter','dragover'].forEach(ev => {
+  window.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+});
+['dragleave','drop'].forEach(ev => {
+  window.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.remove('dragover'); });
+});
+window.addEventListener('drop', e => {
+  const f = e.dataTransfer?.files?.[0];
+  if (f) handleFile(f);
+});
+
+/* ============================================================================
+   12. INPUTS: KEYBOARD (ARROWS + WASD) + MULTI-TOUCH + GAMEPAD API
+   ============================================================================ */
+const kbdState   = { a:0, b:0, ta:0, tb:0, select:0, start:0, up:0, down:0, left:0, right:0 };
+const touchState = { a:0, b:0, ta:0, tb:0, select:0, start:0, up:0, down:0, left:0, right:0 };
+const padState   = { a:0, b:0, ta:0, tb:0, select:0, start:0, up:0, down:0, left:0, right:0 };
+
+const keyBindings = {
+  ArrowUp:'up', KeyW:'up',
+  ArrowDown:'down', KeyS:'down',
+  ArrowLeft:'left', KeyA:'left',
+  ArrowRight:'right', KeyD:'right',
+  KeyX:'a', KeyK:'a',
+  KeyZ:'b', KeyJ:'b',
+  KeyI:'ta', KeyE:'ta',
+  KeyU:'tb', KeyQ:'tb',
+  Enter:'start',
+  ShiftLeft:'select', ShiftRight:'select', Backspace:'select'
+};
+
+window.addEventListener('keydown', e => {
+  if (!running) return;
+  unlockAudioFromGesture();
+  if (e.code === 'KeyF' && !e.repeat) { toggleFullscreen(); return; }
+  if (e.code === 'KeyP' && !e.repeat) { togglePause(); return; }
+  const b = keyBindings[e.code];
+  if (b) { e.preventDefault(); kbdState[b] = 1; }
+});
+window.addEventListener('keyup', e => {
+  const b = keyBindings[e.code];
+  if (b) kbdState[b] = 0;
+});
+
+// Multi-touch slideable D-Pad
+const dpadZone = document.getElementById('dpad-zone');
+const indUp = document.getElementById('ind-up'), indDown = document.getElementById('ind-down');
+const indLeft = document.getElementById('ind-left'), indRight = document.getElementById('ind-right');
+let dpadPointer = null;
+
+function updateDpadFromPoint(clientX, clientY) {
+  const r = dpadZone.getBoundingClientRect();
+  const dx = clientX - (r.left + r.width / 2), dy = clientY - (r.top + r.height / 2);
+  const dead = r.width * 0.14;
+  touchState.left = dx < -dead ? 1 : 0; touchState.right = dx > dead ? 1 : 0;
+  touchState.up = dy < -dead ? 1 : 0; touchState.down = dy > dead ? 1 : 0;
+  indLeft.classList.toggle('held', !!touchState.left); indRight.classList.toggle('held', !!touchState.right);
+  indUp.classList.toggle('held', !!touchState.up); indDown.classList.toggle('held', !!touchState.down);
+}
+function clearDpad() {
+  touchState.left = touchState.right = touchState.up = touchState.down = 0;
+  indLeft.classList.remove('held'); indRight.classList.remove('held');
+  indUp.classList.remove('held'); indDown.classList.remove('held');
+}
+dpadZone.addEventListener('pointerdown', e => {
+  unlockAudioFromGesture(); e.preventDefault();
+  dpadZone.setPointerCapture(e.pointerId); dpadPointer = e.pointerId;
+  updateDpadFromPoint(e.clientX, e.clientY);
+});
+dpadZone.addEventListener('pointermove', e => { if (e.pointerId === dpadPointer) updateDpadFromPoint(e.clientX, e.clientY); });
+['pointerup','pointercancel','lostpointercapture'].forEach(ev => {
+  dpadZone.addEventListener(ev, e => { if (e.pointerId === dpadPointer) { dpadPointer = null; clearDpad(); } });
+});
+
+document.querySelectorAll('.tbtn[data-btn]').forEach(btn => {
+  const key = btn.dataset.btn, active = new Set();
+  const sync = () => { touchState[key] = active.size > 0 ? 1 : 0; btn.classList.toggle('held', active.size > 0); };
+  btn.addEventListener('pointerdown', e => { unlockAudioFromGesture(); e.preventDefault(); btn.setPointerCapture(e.pointerId); active.add(e.pointerId); sync(); });
+  ['pointerup','pointercancel','lostpointercapture'].forEach(ev => {
+    btn.addEventListener(ev, e => { active.delete(e.pointerId); sync(); });
+  });
+});
+
+function pollGamepad() {
+  const gp = navigator.getGamepads?.()[0];
+  if (!gp) {
+    padState.a = padState.b = padState.ta = padState.tb = padState.select = padState.start = 0;
+    padState.up = padState.down = padState.left = padState.right = 0;
+    return;
+  }
+  const ax = gp.axes?.[0] || 0, ay = gp.axes?.[1] || 0, b = gp.buttons || [];
+  padState.left   = (ax < -0.35 || b[14]?.pressed) ? 1 : 0;
+  padState.right  = (ax >  0.35 || b[15]?.pressed) ? 1 : 0;
+  padState.up     = (ay < -0.35 || b[12]?.pressed) ? 1 : 0;
+  padState.down   = (ay >  0.35 || b[13]?.pressed) ? 1 : 0;
+  padState.a      = b[0]?.pressed ? 1 : 0;
+  padState.b      = (b[2]?.pressed || b[1]?.pressed) ? 1 : 0;
+  padState.ta     = b[3]?.pressed ? 1 : 0;
+  padState.tb     = b[4]?.pressed ? 1 : 0;
+  padState.select = b[8]?.pressed ? 1 : 0;
+  padState.start  = b[9]?.pressed ? 1 : 0;
+}
+
+function composePad1() {
+  const turbo = (frameCount & 2) === 0 ? 1 : 0;
+  const a  = (kbdState.a  | touchState.a  | padState.a)  | ((kbdState.ta | touchState.ta | padState.ta) & turbo);
+  const b  = (kbdState.b  | touchState.b  | padState.b)  | ((kbdState.tb | touchState.tb | padState.tb) & turbo);
+  const se = kbdState.select | touchState.select | padState.select;
+  const st = kbdState.start  | touchState.start  | padState.start;
+  const u  = kbdState.up     | touchState.up     | padState.up;
+  const d  = kbdState.down   | touchState.down   | padState.down;
+  const l  = kbdState.left   | touchState.left   | padState.left;
+  const r  = kbdState.right  | touchState.right  | padState.right;
+  nes.pad1 = (a) | (b << 1) | (se << 2) | (st << 3) | (u << 4) | (d << 5) | (l << 6) | (r << 7);
+}
+
+// Toolbar Controls
+function togglePause() {
+  if (!running) return;
+  paused = !paused;
+  pauseBanner.classList.toggle('show', paused);
+  btnPause.classList.toggle('active', paused);
+}
+btnReset.onclick = () => { if (!running) return; nes.reset(); paused = false; pauseBanner.classList.remove('show'); showToast('Console Reset'); };
+btnPause.onclick = togglePause;
+document.getElementById('btn-resume').onclick = togglePause;
+btnFF.onclick = () => { fastForward = !fastForward; btnFF.classList.toggle('active', fastForward); showToast(fastForward ? 'Fast Forward 2x ON' : 'Normal Speed (1x)'); };
+btnEject.onclick = () => {
+  running = false; paused = false; fastForward = false; nes.cart = null;
+  currentRomBytes = null; currentRomName = '';
+  btnFF.classList.remove('active'); btnPause.classList.remove('active');
+  pauseBanner.classList.remove('show'); audioBanner.classList.remove('show');
+  setConsoleControlsEnabled(false);
+  showToast('Cartridge Ejected');
+};
+
+btnSave.onclick = () => {
+  if (!nes.cart) return;
+  const slot = selSlot.value, key = `neshd_st_${nes.cart.filename}_s${slot}`;
+  const state = nes.saveState();
+  memStates[key] = state;
+  try { sessionStorage.setItem(key, JSON.stringify(state)); } catch {}
+  showToast(`Saved State to Slot ${slot}`);
+};
+btnRestore.onclick = () => {
+  if (!nes.cart) return;
+  const slot = selSlot.value, key = `neshd_st_${nes.cart.filename}_s${slot}`;
+  let st = memStates[key];
+  if (!st) { try { const raw = sessionStorage.getItem(key); if (raw) st = JSON.parse(raw); } catch {} }
+  if (!st) { showToast(`Slot ${slot} is empty`); return; }
+  nes.loadState(st);
+  showToast(`Loaded State from Slot ${slot}`);
+};
+
+selFilter.value = videoFilter;
+selFilter.onchange = e => { videoFilter = e.target.value; showToast('HD Shader: ' + e.target.options[e.target.selectedIndex].text); };
+selAspect.onchange = e => { aspectMode = e.target.value; };
+document.getElementById('btn-audio').onclick = e => {
+  unlockAudioFromGesture();
+  nes.apu.muted = !nes.apu.muted;
+  e.target.textContent = nes.apu.muted ? '🔇' : '🔊';
+  showToast(nes.apu.muted ? 'Audio Muted' : 'Audio ON');
+};
+
+let touchVisible = ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+function syncTouchVisibility() {
+  touchControls.classList.toggle('visible', touchVisible);
+  document.getElementById('btn-touch').classList.toggle('active', touchVisible);
+  setTimeout(resizeDisplay, 40);
+}
+document.getElementById('btn-touch').onclick = () => { touchVisible = !touchVisible; syncTouchVisibility(); };
+
+async function toggleFullscreen() {
+  const el = document.documentElement;
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      document.body.classList.remove('immersive-full');
+    } else if (document.body.classList.contains('immersive-full')) {
+      document.body.classList.remove('immersive-full');
+    } else if (el.requestFullscreen) {
+      await el.requestFullscreen();
+    } else if (el.webkitRequestFullscreen) {
+      el.webkitRequestFullscreen();
+    } else {
+      document.body.classList.add('immersive-full');
+      showToast('Immersive Fullscreen Active');
+    }
+  } catch {
+    document.body.classList.toggle('immersive-full');
+  }
+  setTimeout(resizeDisplay, 80);
+}
+document.getElementById('btn-full').onclick = toggleFullscreen;
+document.getElementById('exit-imm').onclick = () => { document.body.classList.remove('immersive-full'); setTimeout(resizeDisplay, 50); };
+
+/* ============================================================================
+   13. MAIN 60 FPS EMULATION LOOP & AUTO-BOOT FOR EXPORTED HD HTML GAMES
+   ============================================================================ */
+let lastTime = 0, acc = 0;
+const FRAME_MS = 1000 / 60;
+
+function mainLoop(now) {
+  const dt = lastTime ? Math.min(60, now - lastTime) : 0;
+  lastTime = now;
+
+  if (toastTimer > 0) {
+    toastTimer -= dt / 1000;
+    if (toastTimer <= 0) toastEl.classList.remove('show');
+  }
+
+  if (running && !paused) {
+    pollGamepad();
+    acc += dt;
+    const stepMs = fastForward ? FRAME_MS / 2 : FRAME_MS;
+    let maxSteps = fastForward ? 4 : 2;
+    while (acc >= stepMs && maxSteps-- > 0) {
+      frameCount++;
+      composePad1();
+      nes.stepFrame();
+      acc -= stepMs;
+    }
+    if (acc > FRAME_MS * 3) acc = 0;
+  } else {
+    acc = 0;
+  }
+
+  renderer.render(nes.cart ? nes.ppu : null, videoFilter, aspectMode);
+  requestAnimationFrame(mainLoop);
+}
+
+window.onload = () => {
+  syncTouchVisibility();
+  resizeDisplay();
+
+  // Auto-boot immediately if this file was exported via "Export HD HTML"
+  if (EMBEDDED_ROM_B64 && EMBEDDED_ROM_B64.length > 0) {
+    try {
+      const romBytes = base64ToUint8(EMBEDDED_ROM_B64);
+      bootRomBytes(romBytes, EMBEDDED_ROM_NAME || 'Embedded NES Game.nes', true);
+    } catch (err) {
+      showToast('Embedded ROM Error: ' + (err.message || err), 4.0);
+    }
+  }
+  requestAnimationFrame(mainLoop);
+};
+</script>
+</body>
+</html>
