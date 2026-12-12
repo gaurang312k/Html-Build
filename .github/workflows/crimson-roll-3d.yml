@@ -1,0 +1,64 @@
+name: Crimson Roll 3D APK
+on:
+  push:
+    branches: [crimson-roll-3d]
+    paths:
+      - 'crimson-roll/**'
+      - '.github/workflows/crimson-roll-3d.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate game JavaScript
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          src = Path('crimson-roll/app/src/main/assets/index.html').read_text()
+          script = re.search(r'<script>([\s\S]*?)</script>', src).group(1)
+          Path('/tmp/crimson-game.js').write_text(script)
+          test = """<script>
+          try {
+            for (let i=1;i<=48;i++){
+              const l=window.__crimson.buildLevel(i);
+              if(!l.flag || l.stars.length!==3 || l.g.some(row=>row.length!==l.w))throw Error('Bad level '+i);
+            }
+            document.getElementById('continueBtn').click();
+            if(document.getElementById('hud').hidden)throw Error('Start failed');
+            document.getElementById('pauseBtn').click();
+            if(document.getElementById('pause').hidden)throw Error('Pause failed');
+            document.getElementById('resumeBtn').click();
+            document.body.setAttribute('data-smoke','PASS');
+          } catch(e){document.body.setAttribute('data-smoke','FAIL: '+e.message);}
+          </script>"""
+          Path('/tmp/crimson-smoke.html').write_text(src.replace('</body>',test+'</body>'))
+          PY
+          node --check /tmp/crimson-game.js
+          google-chrome --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --virtual-time-budget=1500 --dump-dom file:///tmp/crimson-smoke.html > /tmp/crimson-result.html
+          grep -q 'data-smoke="PASS"' /tmp/crimson-result.html || { grep -o 'data-smoke="[^"]*"' /tmp/crimson-result.html; exit 1; }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - name: Assemble APK
+        working-directory: crimson-roll
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          cp crimson-roll/app/build/outputs/apk/debug/app-debug.apk dist/Crimson-Roll-3D.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Crimson-Roll-3D-APK
+          path: dist/Crimson-Roll-3D.apk
+          if-no-files-found: error
