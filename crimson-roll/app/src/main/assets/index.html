@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Crimson Roll</title>
-<meta name="claude:search" content="A physics platformer where you roll a red striped ball through 48 levels across eight worlds: hills, canyon, crystal cave, night factory, frozen peaks, mossy ruins, neon city and a magma core. Jump gaps, stomp slime blobs, ride moving platforms, bounce on springs and collect three stars per level. Plays on Android phones with touch buttons or on a keyboard. Similar to classic rolling-ball mobile platformers.">
+<meta name="claude:search" content="A physics platformer where you roll a red striped ball through 80 levels across eight worlds: hills, canyon, crystal cave, night factory, frozen peaks, mossy ruins, neon city and a magma core. Jump gaps, stomp slime blobs, ride moving platforms, bounce on springs and collect three stars per level. Plays on Android phones with touch buttons or on a keyboard. Similar to classic rolling-ball mobile platformers.">
 
 <style>
 /* Layout: full-screen canvas game, DOM overlays for menus and touch controls */
@@ -134,7 +134,7 @@ body{margin:0;background:#182b36}#app{height:100dvh}#menu{background:linear-grad
         <canvas class="brand-ball" id="brandBall" width="144" height="144" aria-hidden="true"></canvas>
         <div>
           <h1>Crimson Roll</h1>
-          <p>3D EDITION · 48 LEVELS · 8 WORLDS</p>
+          <p>3D EDITION · 80 LEVELS · 8 WORLDS</p>
         </div>
       </header>
       <button class="btn primary" id="continueBtn">Play adventure</button><div id="worlds"></div>
@@ -193,7 +193,7 @@ body{margin:0;background:#182b36}#app{height:100dvh}#menu{background:linear-grad
 (() => {
 'use strict';
 const STAR_PATH = 'M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 20.9l1.6-7L2 9.2l7.1-.6z';
-const ROWS = 12, LEVELS = 48;
+const ROWS = 12, LEVELS = 80, PER_WORLD=10;
 
 /* ---------- Level segments (bottom-aligned, 12 rows when padded) ----------
  # ground  = brick  - one-way plank  ^ spikes  L lava  C crumble
@@ -255,41 +255,75 @@ const clamp = (v,a,b) => v<a?a:v>b?b:v;
 
 /* ---------- Save data ---------- */
 let save = {unlocked:1, stars:{}, sound:true};
-try { const s = JSON.parse(localStorage.getItem('crimsonroll-save')||'null'); if (s && typeof s.unlocked==='number') save = Object.assign(save, s); } catch(e){}
-function persist(){ try { localStorage.setItem('crimsonroll-save', JSON.stringify(save)); } catch(e){} }
+try { const s = JSON.parse(localStorage.getItem('crimsonroll-campaign-v3')||'null'); if (s && typeof s.unlocked==='number') save = Object.assign(save, s); } catch(e){}
+function persist(){ try { localStorage.setItem('crimsonroll-campaign-v3', JSON.stringify(save)); } catch(e){} }
 
 /* ---------- Level builder ---------- */
+
+/* Authored mission routes: 8 chapters, 10 stages each. No random chamber selection. */
+const MISSIONS=[
+[['First Light','meadow stairs bridge'],['Broken Bridge','bridge ledges crate'],['Timber Key','crate stairs lever'],['Rolling Rescue','saw bridge crate lift'],['The High Road','lift ledges lever bridge'],['Windmill Pass','pendulum crate stairs lift'],['Hidden Orchard','ledges key bridge crate pendulum'],['Two Roads Home','crate seesaw lever saw bridge'],['Castle Approach','pendulum lift crate key seesaw'],['Iron Warden','bridge crate boss']],
+[['Dust and Stone','dunes crate bridge'],['Dry River','dunes ferry ledges'],['Canyon Lock','lever dunes key'],['Balancing Rock','seesaw crate dunes saw'],['Echo Pass','pendulum ledges ferry crate'],['Sunken Temple','key lift dunes lever'],['Great Divide','ferry seesaw saw bridge'],['Sandstorm Run','dunes saw crumble crate key'],['Gate of the Sun','pendulum ferry lever seesaw key'],['Sand Sentinel','dunes seesaw boss']],
+[['Into the Deep','crystal ledges lift'],['Crystal Key','key crystal crate'],['Falling Floor','crumble crystal ledges'],['Glowing Depths','lift ferry crystal saw'],['Silent Machines','lever crate pendulum crystal'],['Blue Cavern','crystal crumble seesaw lift'],['Forgotten Door','key ledges lever ferry'],['Deepest Fault','crumble pendulum lift crystal key'],['The Vault','crate saw ferry key lever'],['Crystal Keeper','crystal lift boss']],
+[['Shift Begins','belt crate lever'],['Cargo Elevator','lift belt bridge'],['Press Line','press crate belt'],['Factory Lockdown','lever press key saw'],['Gears in Motion','saw pendulum belt ferry'],['Power Failure','key press lift crate lever'],['Assembly Hall','belt seesaw press saw'],['Conveyor Maze','belt lift press crate key'],['Control Room','lever press pendulum ferry key'],['Foundry Chief','belt press boss']],
+[['First Snow','ice bridge ledges'],['Frozen Cargo','ice crate lift'],['Thin Ice','crumble ice ferry'],['Glacier Key','key ice ledges pendulum'],['Blizzard Ridge','ice saw ferry seesaw'],['Avalanche Trail','ice crumble crate lift'],['Icebound Ruins','lever ice key bridge'],['Frozen Lake','ferry ice pendulum crumble'],['Summit Gate','ice lift lever crate key'],['Frost Giant','ice crumble boss']],
+[['Lost Garden','ruin crate ledges'],['Temple of Weights','seesaw ruin crate'],['Roots Below','pendulum ruin bridge'],['Ancient Machinery','lever seesaw lift ruin'],['Mossy Vault','key crumble ruin crate'],['Temple of Echoes','ruin pendulum ferry lever'],['Hanging Gardens','lift ledges seesaw ruin'],['Relic Road','crate key press ruin saw'],['Final Seal','key ruin lever seesaw pendulum'],['Root Guardian','ruin seesaw boss']],
+[['City Lights','belt ledges lift'],['Skyline Express','ferry belt bridge'],['Security Gate','key press lever'],['Electric Alley','laser belt crate saw'],['Rooftop Route','lift laser ferry ledges'],['Substation','lever laser press key'],['High Voltage','laser pendulum belt seesaw'],['Transit Hub','ferry lift belt laser crate'],['Signal Tower','key laser lever press saw'],['Signal Master','laser belt boss']],
+[['Into the Core','lava ferry bridge'],['Molten Crossing','lava crumble ledges'],['Furnace Key','key lava lift'],['Magma Pressure','press lava crate lever'],['Fire and Steel','lava saw ferry pendulum'],['Last Elevator','lift lava laser crumble'],['Reactor Chamber','lever press lava seesaw key'],['Core Collapse','crumble lava pendulum ferry laser'],['Crown Gate','key press lever lava seesaw'],['Core Sovereign','lava lift boss']]];
 function buildLevel(n){
-  const rng = mulberry32(n*7919+31);
-  const maxT = n<=3?1 : n<=8?2 : n<=15?3 : n<=30?4 : 5;
-  const count = Math.min(14, 3 + Math.floor(n/3.2));
-  const picks = [];
-  const fresh = (n===4||n===9||n===16||n===31) ? TIERS[maxT].slice() : [];
-  for (let i=0;i<count;i++){
-    let key;
-    if (fresh.length && i%2===0){ key = fresh.splice(Math.floor(rng()*fresh.length),1)[0]; }
-    else {
-      const t = rng()<0.62 ? maxT : 1+Math.floor(rng()*maxT);
-      const pool = TIERS[t].filter(k=>k!==picks[picks.length-1]);
-      key = pool[Math.floor(rng()*pool.length)];
-    }
-    picks.push(key);
-  }
-  picks.splice(Math.ceil(picks.length/2),0,'check');
-  const seq = ['start',...picks,'end'];
-  const rows = Array.from({length:ROWS},()=>'');
-  const spans = []; let offset=0;
-  for (const k of seq){
-    const s = SEGS[k]; const w = s.r[0].length;
-    const pad = ROWS - s.r.length;
-    for (let r=0;r<ROWS;r++) rows[r] += r<pad ? '.'.repeat(w) : s.r[r-pad];
-    if (s.span) {let si=0; for(let yy=0;yy<s.r.length;yy++) for(let xx=0;xx<w;xx++) if('MV'.includes(s.r[yy][xx])) spans.push({x:offset+xx,y:pad+yy,span:s.span[si++]||5});} offset+=w;
-  }
-  return parseLevel(rows, rng, n, spans);
+ const world=Math.floor((n-1)/PER_WORLD),stage=(n-1)%PER_WORLD,m=MISSIONS[world][stage],route=m[1].split(' ');
+ const L={n,world,title:m[0],w:0,h:ROWS,g:Array.from({length:ROWS},()=>[]),coins:[],stars:[],enemies:[],plats:[],springs:[],checks:[],crumble:new Map(),flag:null,start:{x:2.5,y:9.58},crates:[],gates:[],switches:[],keys:[],hazards:[],signs:[],belts:[],seesaws:[],boss:null};
+ let pos=0;
+ function rect(x,y,w,h,c='#'){for(let i=x;i<x+w;i++)for(let j=y;j<y+h;j++)L.g[j][i]=c;}
+ function room(w){let x=pos;pos+=w;for(let y=0;y<ROWS;y++)for(let i=x;i<pos;i++)L.g[y][i]='.';rect(x,10,w,2);return x;}
+ function pit(x,w,lava=false){rect(x,10,w,2,lava?'L':'.');}
+ function plank(x,y,w,c='-'){rect(x,y,w,1,c);if(c==='C')for(let i=0;i<w;i++)L.crumble.set(y*10000+x+i,{x:x+i,y,state:0,t:0});}
+ function coins(x,y,count=3){for(let i=0;i<count;i++)L.coins.push({x:x+i*.85,y,got:false});}
+ function check(x){L.checks.push({x:x+.5,y:10,on:false});}
+ function enemy(x,y=9.68){L.enemies.push({x,y,vx:-1.6,vy:0,dir:-1,alive:true,sq:0,ground:false});}
+ function sign(x,msg){L.signs.push({x,msg,seen:false});}
+ function mover(x,y,span,ax='h',w=3){L.plats.push({ax,x0:x,y0:y,x,y,w,h:.38,span,om:Math.PI*2/(3.5+span*.4),ph:0,dx:0,dy:0});}
+ function gate(x,kind,id){L.gates.push({x,y:1,w:.52,h:9,kind,id,open:false,slide:0});}
+ function crate(x){L.crates.push({x,y:9.51,x0:x,y0:9.51,vx:0,vy:0,ground:false,hw:.49,hh:.49});}
+ function hz(type,x,y,amp=1,phase=0){L.hazards.push({type,x,y,x0:x,y0:y,amp,phase});}
+ room(7);sign(2,m[0]);
+ route.forEach((kind,idx)=>{
+ const x=room(kind==='boss'?28:kind==='ferry'||kind==='lava'?22:20);
+ const count=[0,Math.floor(route.length/2),route.length-1].filter(i=>i===idx).length;
+ function reward(a,b){for(let j=0;j<count;j++)L.stars.push({x:x+a+j*.85,y:b,got:false});}
+ switch(kind){
+ case 'meadow': coins(x+4,9.2,5);enemy(x+14);reward(8,9.2);sign(x+2,'Hold jump for extra height');break;
+ case 'stairs':rect(x+5,9,3,1);rect(x+8,8,3,2);rect(x+11,7,4,3);coins(x+9,7.25);reward(12,6.25);break;
+ case 'bridge':pit(x+7,4);plank(x+7,9,4,'C');coins(x+6,7.6,5);reward(9,7.7);enemy(x+15);break;
+ case 'ledges':plank(x+4,8,3);plank(x+8,6,3);plank(x+12,5,3);coins(x+5,7.3);reward(13,4.25);rect(x+9,9,4,1,'^');break;
+ case 'crate':crate(x+4);rect(x+10,6,5,4);coins(x+11,5.3);reward(13,5.25);sign(x+2,'Push the crate against the wall, then jump on it');break;
+ case 'lever':L.switches.push({x:x+7,y:8.5,id:idx,on:false});plank(x+5,9,4);gate(x+14,'switch',idx);sign(x+2,'Touch the brass lever to unlock the gate');reward(16,9.2);coins(x+9,9.25);break;
+ case 'key':plank(x+4,8,3);plank(x+8,6,3);L.keys.push({x:x+9.5,y:5.35,id:idx,got:false});gate(x+14,'key',idx);sign(x+2,'Find the key above the platforms');reward(10,5.25);coins(x+16,9.2);break;
+ case 'lift':rect(x+12,5,5,5);mover(x+7,9.75,4.8,'v');sign(x+2,'Ride the lift up to the terrace');coins(x+13,4.2);reward(15,4.25);break;
+ case 'ferry':pit(x+6,10);mover(x+5,9.1,9);plank(x+10,7,2);coins(x+10.2,6.2,2);reward(11,6.25);sign(x+2,'Wait for the ferry and ride across');break;
+ case 'saw':hz('saw',x+8,9.35,2);hz('saw',x+14,8.2,1.4,1.8);plank(x+10,7,3);coins(x+11,6.3);reward(11,6.25);break;
+ case 'pendulum':hz('pendulum',x+8,4.8,4.3);hz('pendulum',x+14,4.4,4.8,2);coins(x+10,9.1);reward(17,9.1);sign(x+2,'Time the swinging weights');break;
+ case 'seesaw':pit(x+6,6);L.seesaws.push({x:x+9,y:8.7,a:0,w:7.2});coins(x+8,7.3,4);reward(10,7.2);sign(x+2,'Balance on the tilting beam');break;
+ case 'dunes':rect(x+4,9,3,1);rect(x+7,8,4,2);pit(x+11,3);rect(x+14,9,3,1);coins(x+8,7.25);reward(10,7.1);break;
+ case 'crystal':plank(x+4,8,3);plank(x+8,6,3);rect(x+9,9,4,1,'^');plank(x+12,8,4);enemy(x+15,7.68);coins(x+9,5.3);reward(10,5.25);break;
+ case 'crumble':pit(x+6,8);plank(x+6,9,8,'C');coins(x+7,7.6,5);reward(10,7.5);sign(x+2,'Keep moving: these tiles collapse');break;
+ case 'belt':L.belts.push({x:x+4,w:5,v:-2.5},{x:x+12,w:5,v:2.8});rect(x+10,9,1,1,'^');coins(x+7,8.1,4);reward(15,9.1);break;
+ case 'press':hz('press',x+8,4.3,4.7);hz('press',x+14,4.3,4.7,2.2);coins(x+10,9.2);reward(17,9.2);sign(x+2,'Watch the pistons before rolling underneath');break;
+ case 'ice':L.belts.push({x:x+3,w:13,v:0,ice:true});pit(x+9,3);plank(x+9,9,3,'C');coins(x+7,7.8,5);reward(10,7.6);break;
+ case 'ruin':rect(x+5,9,3,1);plank(x+8,7,4);plank(x+13,6,3);rect(x+9,9,5,1,'^');coins(x+10,6.2);reward(14,5.25);break;
+ case 'laser':hz('laser',x+7,5.5,0);hz('laser',x+14,5.5,0,2);coins(x+10,9.1);reward(17,9.1);sign(x+2,'Cross the beam while it is off');break;
+ case 'lava':pit(x+6,10,true);mover(x+5,8.8,9);plank(x+10,6,2);reward(11,5.25);coins(x+10,5.25,2);break;
+ case 'boss':check(x+1);gate(x+24,'boss',idx);L.boss={x:x+14,y:9.12,x0:x+14,min:x+7,max:x+21,hp:3+Math.floor(world/3),maxHp:3+Math.floor(world/3),dir:1,phase:0,t:0,inv:0,dead:false,name:m[0]};plank(x+5,7,3);plank(x+20,7,3);reward(25,9.15);sign(x+2,'Dodge the charge; stomp when the guardian is stunned');break;
+ }
+ if(idx!==route.length-1&&(idx===1||idx===3)){let c=room(4);check(c+1);}
+ });
+ let e=room(9);L.flag={x:e+6.5,y:10};L.w=pos;
+ if(L.stars.length!==3)throw Error('Star layout '+n);
+ return L;
 }
 
 function parseLevel(rows, rng, n, spans){
-  const L = {n, world:Math.floor((n-1)/6), w:rows[0].length, h:ROWS, g:[], coins:[], stars:[], enemies:[], plats:[], springs:[],
+  const L = {n, world:Math.floor((n-1)/PER_WORLD), w:rows[0].length, h:ROWS, g:[], coins:[], stars:[], enemies:[], plats:[], springs:[],
     checks:[], crumble:new Map(), flag:null, start:{x:1.5,y:9.5}};
   const starSpots=[]; let spanI=0, vI=0;
   for (let y=0;y<ROWS;y++){
@@ -374,10 +408,10 @@ function startLevel(n){
   cam.x = 0; state='play'; clearInputs(); jumpPrev=false; acc=0;
   showScreen(null); updateHud();
   document.getElementById('lvlName').textContent = label(n);
-  document.getElementById('lvlWorld').textContent = WORLDS[L.world].name;
+  document.getElementById('lvlWorld').textContent = L.title;
   resize();
 }
-const label = n => `${Math.floor((n-1)/6)+1}-${(n-1)%6+1}`;
+const label = n => `${Math.floor((n-1)/PER_WORLD)+1}-${(n-1)%PER_WORLD+1}`;
 
 /* ---------- Collision ---------- */
 function tileAt(x,y){ if (y<0||y>=ROWS) return '.'; if (x<0||x>=L.w) return '#'; return L.g[y][x]; }
@@ -463,7 +497,7 @@ function step(dt){
   if (state==='dying'){
     deadT-=dt;
     if (deadT<=0){
-      P=newPlayer(respawn.x,respawn.y); state='play';
+      P=newPlayer(respawn.x,respawn.y); state='play'; resetChamber();
       for (const c of L.crumble.values()){ c.state=0; c.t=0; }
     }
     return;
@@ -480,7 +514,7 @@ function step(dt){
     if (onG && Math.sign(P.vx)===-dir) a*=1.8;
     P.vx = clamp(P.vx+dir*a*dt,-MAXV,MAXV);
   } else {
-    const d=(onG?24:5)*dt;
+    const ice=onG&&L.belts.some(b=>b.ice&&P.x>=b.x&&P.x<b.x+b.w);const d=(onG?(ice?5:24):5)*dt;
     P.vx = Math.abs(P.vx)<=d?0:P.vx-Math.sign(P.vx)*d;
   }
   // jump input
@@ -496,7 +530,7 @@ function step(dt){
   const prevBottom = P.y+P.r;
   const wasGround=P.ground;
   P.ride=null;
-  moveBody(P,P.r,P.r,dt,(tx,ty)=>{
+  const ox=P.x,oy=P.y,impact=P.vy;const belt=onG&&L.belts.find(b=>!b.ice&&P.x>=b.x&&P.x<b.x+b.w);if(belt)P.vx=clamp(P.vx+belt.v*dt*4,-MAXV,MAXV);moveBody(P,P.r,P.r,dt,(tx,ty)=>{
     const c=L.crumble.get(ty*10000+tx);
     if (c && c.state===0){ c.state=1; c.t=.45; sfx.crack(); }
   });
@@ -511,6 +545,7 @@ function step(dt){
       }
     }
   }
+  if(campaignStep(dt,ox,oy,impact))return;
   if (P.ground && !wasGround) {P.sq=.52; burst(P.x,P.y+P.r-.07,"#d9c5a1",7,1.8); }
   P.sq*= Math.pow(.0005,dt);
   P.rot += P.vx*dt/P.r;
@@ -534,7 +569,7 @@ function step(dt){
   for (const e of L.enemies){
     if (!e.alive) continue;
     if (overlap(P.x-P.r,P.y-P.r,P.r*2,P.r*2,e.x-.38,e.y-.32,.76,.64)){
-      if (P.vy>0.5 && P.y < e.y-.12){ e.alive=false; e.sq=0; P.vy=-11; P.spring=true; sfx.stomp(); burst(e.x,e.y,WORLDS[L.world].slime,10,4); }
+      if (impact>0.5 && oy < e.y-.12){ e.alive=false; e.sq=0; P.vy=-11; P.spring=true; sfx.stomp(); burst(e.x,e.y,WORLDS[L.world].slime,10,4); }
       else return die();
     }
   }
@@ -542,8 +577,55 @@ function step(dt){
   for (const c of L.coins) if (!c.got && dist2(P,c)<.62){ c.got=true; coinCount++; sfx.coin(); burst(c.x,c.y,'#ffc83d',5,2.5); updateHud(); }
   for (const s of L.stars) if (!s.got && dist2(P,s)<.75){ s.got=true; starCount++; sfx.star(); burst(s.x,s.y,'#fff3a0',14,4); updateHud(); }
   for (const k of L.checks) if (!k.on && Math.abs(P.x-k.x)<.8 && P.y>k.y-2.2 && P.y<k.y){ k.on=true; respawn={x:k.x,y:k.y-P.r}; sfx.check(); toast('Checkpoint'); }
-  if (L.flag && P.x>L.flag.x-.25 && P.y>L.flag.y-4.2 && P.y<L.flag.y+.2){ win(); }
+  if (L.flag && L.gates.every(g=>g.open) && P.x>L.flag.x-.25 && P.y>L.flag.y-4.2 && P.y<L.flag.y+.2){ win(); }
 }
+
+function resetChamber(){
+ for(const c of L.crates)if(c.x0>=respawn.x-3){c.x=c.x0;c.y=c.y0;c.vx=c.vy=0;}
+ const b=L.boss;if(b&&!b.dead&&b.x0>respawn.x){b.x=b.x0;b.t=0;b.inv=0;b.phase=0;b.hp=b.maxHp;}
+ for(const s of L.seesaws)s.a=0;
+}
+function campaignStep(dt,ox,oy,impact){
+ const r=P.r;
+ for(const c of L.crates){
+  if(Math.abs(c.x-P.x)>25)continue;
+  c.vx*=Math.pow(.015,dt);c.vy=Math.min(20,c.vy+G*dt);moveBody(c,c.hw,c.hh,dt);
+  if(overlap(P.x-r,P.y-r,r*2,r*2,c.x-c.hw,c.y-c.hh,c.hw*2,c.hh*2)){
+   if(impact>=0&&oy+r<=c.y-c.hh+.15){P.y=c.y-c.hh-r;P.vy=0;P.ground=true;}
+   else if(ox+r<=c.x-c.hw+.2||ox-r>=c.x+c.hw-.2){
+    const side=ox<c.x?1:-1,speed=Math.max(0,side*P.vx);c.vx=side*Math.min(5.4,speed);moveBody(c,c.hw,c.hh,dt);P.x=c.x-side*(c.hw+r+.001);P.vx=side*Math.min(speed,5.4);
+   }else if(impact<0&&oy-r>=c.y+c.hh-.15){P.y=c.y+c.hh+r;P.vy=0;}
+  }
+  if(c.y>13){c.x=c.x0;c.y=c.y0;c.vx=c.vy=0;}
+ }
+ for(const s of L.switches)if(!s.on&&Math.hypot(P.x-s.x,P.y-s.y)<.95){s.on=true;sfx.check();toast('Gate unlocked');burst(s.x,s.y,'#fbd47b',12,3);}
+ for(const k of L.keys)if(!k.got&&Math.hypot(P.x-k.x,P.y-k.y)<.85){k.got=true;sfx.star();toast('Key acquired');}
+ for(const g of L.gates){
+  if(!g.open)g.open=g.kind==='switch'?L.switches.some(s=>s.id===g.id&&s.on):g.kind==='key'?L.keys.some(k=>k.id===g.id&&k.got):!!L.boss?.dead;
+  g.slide+=(Number(g.open)-g.slide)*(1-Math.exp(-7*dt));
+  if(!g.open&&P.y+r>g.y&&P.y-r<g.y+g.h&&P.x+r>g.x&&P.x-r<g.x+g.w){P.x=ox<g.x+g.w/2?g.x-r-.001:g.x+g.w+r+.001;P.vx=0;}
+ }
+ for(const s of L.seesaws){let off=P.x-s.x,near=Math.abs(off)<s.w/2+r,surface=s.y+Math.sin(s.a)*off,riding=near&&Math.abs(P.y+r-surface)<.40&&impact>=0;s.a+=(clamp(riding?off*.13:0,-.35,.35)-s.a)*(1-Math.exp(-4*dt));let ny=s.y+Math.sin(s.a)*off;if(near&&impact>=0&&((oy+r<=surface+.15&&P.y+r>=ny-.04)||riding)){P.y=ny-r;P.vy=0;P.ground=true;}}
+ for(const z of L.hazards){let t=T+z.phase;
+  if(z.type==='saw'){z.x=z.x0+Math.sin(t*1.65)*z.amp;z.y=z.y0;if(Math.hypot(P.x-z.x,P.y-z.y)<r+.40){die();return true;}}
+  if(z.type==='pendulum'){let a=Math.sin(t*1.45)*.84;z.x=z.x0+Math.sin(a)*z.amp;z.y=z.y0+Math.cos(a)*z.amp;if(Math.hypot(P.x-z.x,P.y-z.y)<r+.48){die();return true;}}
+  if(z.type==='press'){z.y=z.y0+z.amp*(1-Math.cos(t*1.65))*.5;if(overlap(P.x-r,P.y-r,r*2,r*2,z.x0-.62,z.y0,1.24,z.y-z.y0+.65)){die();return true;}}
+  if(z.type==='laser'){z.active=t%3.6>1.65;if(z.active&&Math.abs(P.x-z.x0)<r+.065&&P.y+r>z.y0){die();return true;}}
+ }
+ const b=L.boss;if(b&&!b.dead&&P.x>b.min-6){
+  b.t+=dt;b.inv=Math.max(0,b.inv-dt);let cycle=b.t%5.6;b.phase=cycle<1?0:cycle<2.6?1:2;
+  if(b.phase===0)b.dir=P.x<b.x?-1:1;
+  if(b.phase===1){b.x+=b.dir*(3.8+L.world*.25)*dt;if(b.x<b.min||b.x>b.max){b.x=clamp(b.x,b.min,b.max);b.dir*=-1;}}
+  if(Math.abs(P.x-b.x)<r+.88&&Math.abs(P.y-b.y)<r+.88){
+   if(b.inv>0){if(impact>=0&&oy+r<=b.y-.68){P.y=b.y-.88-r;P.vy=-11;P.ground=false;}}
+   else if(b.phase===2&&impact>1&&oy<b.y-.6){b.hp--;b.inv=.8;P.y=b.y-.88-r;P.vy=-13;P.spring=true;P.ground=false;sfx.stomp();burst(b.x,b.y,'#ffc56e',18,4);if(b.hp<=0){b.dead=true;toast('Guardian defeated!');sfx.win();burst(b.x,b.y,'#ffb866',35,6);}}
+   else {die();return true;}
+  }
+ }
+ for(const s of L.signs)if(!s.seen&&Math.abs(P.x-s.x)<1.9){s.seen=true;toast(s.msg);}
+ return false;
+}
+
 const overlap=(ax,ay,aw,ah,bx,by,bw,bh)=>ax<bx+bw&&ax+aw>bx&&ay<by+bh&&ay+ah>by;
 const dist2=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 
@@ -869,15 +951,15 @@ function toast(msg){ const t=$('toast'); t.textContent=msg; t.style.opacity=1; c
 function buildMenu(){ $('continueBtn').textContent='▶  Play level '+label(Math.min(save.unlocked,LEVELS));
   const wrap=$('worlds'); wrap.innerHTML='';
   WORLDS.forEach((w,wi)=>{
-    let got=0; for (let i=1;i<=6;i++) got+=save.stars[wi*6+i]||0;
+    let got=0; for (let i=1;i<=PER_WORLD;i++) got+=save.stars[wi*PER_WORLD+i]||0;
     const sec=document.createElement('section'); sec.className='world';
-    sec.innerHTML=`<div class="world-head"><h2>World ${wi+1} · ${w.name}</h2><span>★ ${got}/18</span></div><div class="levels"></div>`;
+    sec.innerHTML=`<div class="world-head"><h2>World ${wi+1} · ${w.name}</h2><span>★ ${got}/30</span></div><div class="levels"></div>`;
     const grid=sec.querySelector('.levels');
-    for (let i=1;i<=6;i++){
-      const n=wi*6+i, locked=n>save.unlocked, st=save.stars[n]||0;
+    for (let i=1;i<=PER_WORLD;i++){
+      const n=wi*PER_WORLD+i, locked=n>save.unlocked, st=save.stars[n]||0;
       const b=document.createElement('button'); b.className='lvl'; b.style.setProperty('--wc',w.btn);
       b.disabled=locked; b.setAttribute('aria-label', locked?`Level ${label(n)} locked`:`Play level ${label(n)}, ${st} of 3 stars`);
-      b.innerHTML=`<span>${locked?'🔒':label(n)}</span><span class="st">${[0,1,2].map(k=>`<svg viewBox="0 0 24 24" class="${k<st?'got':''}"><path d="${STAR_PATH}"/></svg>`).join('')}</span>`;
+      b.title=MISSIONS[wi][i-1][0]; b.innerHTML=`<span>${locked?'🔒':label(n)}</span><span class="st">${[0,1,2].map(k=>`<svg viewBox="0 0 24 24" class="${k<st?'got':''}"><path d="${STAR_PATH}"/></svg>`).join('')}</span>`;
       b.addEventListener('click',()=>{ ensureAudio(); startLevel(n); });
       grid.appendChild(b);
     }
@@ -973,10 +1055,31 @@ const oldEntities=drawEntities;
 drawEntities=function(){oldEntities();for(const e of L.enemies){if(!e.alive)continue;const [x,y]=W2S(e.x,e.y);if(x< -TS||x>VW+TS)continue;let s=TS*.72, q=Math.sin(T*9+e.x)*TS*.025,b=y+TS*.32-s*.5;ctx.save();ctx.translate(x,b);ctx.rotate(q/TS);let g=gradient(0,-s/2,s,'#768994','#334a59');rr(-s/2,-s/2,s,s,s*.14);ctx.fillStyle=g;ctx.fill();poly([[-s/2,-s/2],[-s*.32,-s*.64],[s*.65,-s*.64],[s/2,-s/2]],'#9eafb4');poly([[s/2,-s/2],[s*.65,-s*.64],[s*.65,s*.35],[s/2,s/2]],'#30414c');for(let k of [-1,1]){ellipse(k*s*.19,-s*.09,s*.13,s*.15,'#fff1cd');ellipse(k*s*.19+e.dir*s*.045,-s*.07,s*.055,s*.08,'#222c36');ctx.strokeStyle='#26343d';ctx.lineWidth=s*.06;ctx.beginPath();ctx.moveTo(k*s*.34,-s*.28);ctx.lineTo(k*s*.08,-s*.17);ctx.stroke();}ctx.strokeStyle='#1d303a';ctx.lineWidth=s*.05;ctx.beginPath();ctx.moveTo(-s*.14,s*.23);ctx.lineTo(s*.14,s*.23);ctx.stroke();ctx.restore();}
 };
 
+
+const campaignEntities=drawEntities;
+drawEntities=function(){
+ campaignEntities();const s=TS;
+ for(const c of L.crates){let [x,y]=W2S(c.x,c.y);if(x<-s||x>VW+s)continue;let a=x-s*.49,b=y-s*.49,w=s*.98;ctx.fillStyle=gradient(a,b,w,'#d6a66c','#886040');rr(a,b,w,w,s*.075);ctx.fill();poly([[a,b],[a+w,b],[a+w+s*.12,b-s*.12],[a+s*.12,b-s*.12]],'#e1bc89');ctx.strokeStyle='#6d4c32';ctx.lineWidth=s*.065;ctx.strokeRect(a+s*.07,b+s*.07,w-s*.14,w-s*.14);ctx.beginPath();ctx.moveTo(a+s*.1,b+s*.1);ctx.lineTo(a+w-s*.1,b+w-s*.1);ctx.moveTo(a+w-s*.1,b+s*.1);ctx.lineTo(a+s*.1,b+w-s*.1);ctx.stroke();}
+ for(const g of L.gates){let [x,y]=W2S(g.x,g.y-g.h*g.slide);if(x<-s||x>VW+s)continue;ctx.fillStyle=gradient(x,y,g.h*s,'#8497a2','#354c57');ctx.fillRect(x,y,g.w*s,g.h*s);for(let j=0;j<g.h;j+=.7){ctx.fillStyle='#f7c575';ctx.fillRect(x,y+j*s,g.w*s,s*.07);}let [a,b]=W2S(g.x+.26,7);ellipse(a,b,s*.18,s*.18,g.open?'#8ddaa4':'#d86042');}
+ for(const sw of L.switches){let [x,y]=W2S(sw.x,sw.y);ctx.fillStyle='#364750';rr(x-s*.33,y+s*.23,s*.66,s*.24,s*.05);ctx.fill();ctx.strokeStyle='#d0a86b';ctx.lineWidth=s*.12;ctx.beginPath();ctx.moveTo(x,y+s*.25);ctx.lineTo(x+(sw.on?.28:-.28)*s,y-s*.18);ctx.stroke();ellipse(x+(sw.on?.28:-.28)*s,y-s*.18,s*.15,s*.15,sw.on?'#7ad897':'#f5a15c');}
+ for(const k of L.keys){if(k.got)continue;let [x,y]=W2S(k.x,k.y+Math.sin(T*3)*.08);ctx.save();ctx.translate(x,y);ctx.rotate(-.35);ctx.strokeStyle='#f7cb68';ctx.lineWidth=s*.105;ctx.beginPath();ctx.arc(-s*.14,0,s*.16,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#ffdd85';ctx.fillRect(0,-s*.055,s*.4,s*.11);ctx.fillRect(s*.23,0,s*.08,s*.14);ctx.fillRect(s*.36,0,s*.08,s*.19);ctx.restore();}
+ for(const b of L.belts){let [x,y]=W2S(b.x,10);ctx.fillStyle=b.ice?'#bedce9':'#4d646d';ctx.fillRect(x,y,b.w*s,s*.18);for(let i=0;i<b.w;i+=.55){let v=((i+T*b.v*.2)%b.w+b.w)%b.w;ctx.strokeStyle=b.ice?'#f2ffff80':'#d7c49c';ctx.lineWidth=s*.05;ctx.beginPath();ctx.moveTo(x+v*s,y+s*.035);ctx.lineTo(x+v*s+s*.12,y+s*.14);ctx.stroke();}}
+ for(const q of L.seesaws){let [x,y]=W2S(q.x,q.y);poly([[x,y],[x-s*.45,y+s*.8],[x+s*.45,y+s*.8]],'#736351');ctx.save();ctx.translate(x,y);ctx.rotate(q.a);ctx.fillStyle=gradient(0,0,s*.28,'#e3bc8b','#8a6244');rr(-q.w*s/2,0,q.w*s,s*.28,s*.08);ctx.fill();ellipse(0,s*.13,s*.12,s*.12,'#c7d2d4');ctx.restore();}
+ for(const z of L.hazards){let [x,y]=W2S(z.x,z.y);if(x<-s*6||x>VW+s*6)continue;
+ if(z.type==='pendulum'){let [a,b]=W2S(z.x0,z.y0);ctx.strokeStyle='#60717a';ctx.lineWidth=s*.09;ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(x,y);ctx.stroke();ellipse(a,b,s*.16,s*.16,'#778f98');ellipse(x,y,s*.54,s*.54,'#667b83');}
+ if(z.type==='saw'){ctx.save();ctx.translate(x,y);ctx.rotate(T*5);ctx.beginPath();for(let i=0;i<32;i++){let a=i*Math.PI/16,r=s*(i%2?.37:.54);i?ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r):ctx.moveTo(Math.cos(a)*r,Math.sin(a)*r);}ctx.closePath();ctx.fillStyle='#b9c5c8';ctx.fill();ellipse(0,0,s*.34,s*.34,'#73868c');ellipse(0,0,s*.12,s*.12,'#35454d');ctx.restore();}
+ if(z.type==='press'){let [a,b]=W2S(z.x0,z.y0);ctx.fillStyle='#75898d';ctx.fillRect(a-s*.22,b,s*.44,y-b);ctx.fillStyle=gradient(x,y,s*.65,'#b8c5c3','#4e626a');rr(x-s*.62,y,s*1.24,s*.65,s*.07);ctx.fill();}
+ if(z.type==='laser'){let [a,b]=W2S(z.x0,z.y0);ctx.fillStyle='#3e5864';rr(a-s*.29,b-s*.24,s*.58,s*.48,s*.08);ctx.fill();if(z.active){ctx.fillStyle='#fc694f55';ctx.fillRect(a-s*.14,b,s*.28,(10-z.y0)*s);ctx.fillStyle='#ffb997';ctx.fillRect(a-s*.045,b,s*.09,(10-z.y0)*s);}else ellipse(a,b,s*.09,s*.09,'#82d5a7');}
+ }
+ const b=L.boss;if(b&&!b.dead){let [x,y]=W2S(b.x,b.y);if(x>-s*3&&x<VW+s*3){ctx.save();ctx.translate(x,y);if(b.inv>0&&Math.sin(T*38)>0)ctx.globalAlpha=.48;let w=s*1.76;ctx.fillStyle=gradient(0,-w/2,w,b.phase===2?'#a9b7a0':b.phase===1?'#b46b51':'#829ba5','#32434f');rr(-w/2,-w/2,w,w,w*.15);ctx.fill();poly([[-w/2,-w/2],[-w*.35,-w*.62],[w*.63,-w*.62],[w/2,-w/2]],'#bcc6c1');for(let k of [-1,1]){ellipse(k*w*.21,-w*.10,w*.14,w*.14,'#fff0cc');ellipse(k*w*.21+b.dir*w*.035,-w*.08,w*.065,w*.08,'#24353f');}ctx.restore();
+ if(state==='play'&&P&&Math.abs(P.x-b.x0)<16){ctx.fillStyle='#16313bdc';rr(VW*.35,58,VW*.3,36,9);ctx.fill();ctx.font='bold 12px Trebuchet MS';ctx.textAlign='center';ctx.fillStyle='#f5e9d4';ctx.fillText(b.name+(b.phase===2?' · STUNNED':''),VW*.5,72);ctx.fillStyle='#6f838a';rr(VW*.37,79,VW*.26,6,3);ctx.fill();ctx.fillStyle='#e4a25c';rr(VW*.37,79,VW*.26*b.hp/b.maxHp,6,3);ctx.fill();ctx.textAlign='start';}
+ }}
+};
+
 resize();
 toMenu();
 requestAnimationFrame(frame);
-window.__crimson = {buildLevel, SEGS};
+window.__crimson = {buildLevel, MISSIONS, get state(){return state}, get level(){return L}, get player(){return P}, startLevel, step, keys};
 })();
 </script>
 
