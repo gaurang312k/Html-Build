@@ -24,11 +24,32 @@ jobs:
           Path('/tmp/crimson-game.js').write_text(script)
           test = """<script>
           try {
-            for (let i=1;i<=48;i++){
+            for (let i=1;i<=80;i++){
               const l=window.__crimson.buildLevel(i);
               if(!l.flag || l.stars.length!==3 || l.g.some(row=>row.length!==l.w))throw Error('Bad level '+i);
             }
-            document.getElementById('continueBtn').click();
+            const game=window.__crimson;
+            if(game.MISSIONS.length!==8 || game.MISSIONS.some(m=>m.length!==10))throw Error('Campaign structure');
+            game.startLevel(3);
+            const sw=game.level.switches[0];
+            Object.assign(game.player,{x:sw.x,y:sw.y,vx:0,vy:0});
+            game.step(1/120);
+            if(!game.level.gates[0].open)throw Error('Lever puzzle failed');
+            game.startLevel(7);
+            const key=game.level.keys[0];
+            Object.assign(game.player,{x:key.x,y:key.y,vx:0,vy:0});
+            game.step(1/120);
+            if(!game.level.gates[0].open)throw Error('Key puzzle failed');
+            game.startLevel(10);
+            const boss=game.level.boss;
+            for(let n=0;n<boss.maxHp;n++){
+              boss.t=3;boss.inv=0;
+              Object.assign(game.player,{x:boss.x,y:boss.y-1.29,vx:0,vy:5,ground:false});
+              game.step(1/120);
+            }
+            game.step(1/120);
+            if(!boss.dead||!game.level.gates.at(-1).open)throw Error('Boss puzzle failed');
+            game.startLevel(1);
             if(document.getElementById('hud').hidden)throw Error('Start failed');
             document.getElementById('pauseBtn').click();
             if(document.getElementById('pause').hidden)throw Error('Pause failed');
@@ -48,6 +69,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - uses: android-actions/setup-android@v3
       - name: Install Android SDK
         run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
       - name: Assemble APK
